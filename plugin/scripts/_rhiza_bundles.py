@@ -134,6 +134,20 @@ class Bundles:
             _collect(name)
         return order
 
+    def closure(self, names: list[str]) -> list[str]:
+        """Return *names* plus everything they ``require``, dependency-first.
+
+        The set of bundles a sync of *names* delivers, by name rather than by path.
+
+        >>> b = Bundles(requires={"a": ["b"], "b": [], "c": []}, files={}, profiles={})
+        >>> b.closure(["a", "c"])
+        ['b', 'a', 'c']
+
+        Raises:
+            SyncError: When a name is not a bundle, or ``requires`` is circular.
+        """
+        return self._order(names, strict=True)
+
     def resolve_to_paths(self, names: list[str]) -> list[str]:
         """Resolve bundle *names* (and dependencies) to a deduplicated source-path list."""
         paths: list[str] = []

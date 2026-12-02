@@ -129,3 +129,10 @@ def test_resolve_bundle_names_dedups_a_bundle_shared_by_two_profiles() -> None:
         }
     )
     assert rb.resolve_bundle_names(template, bundles) == ["core", "extra"]
+
+
+def test_closure_follows_requires_and_refuses_unknown_names() -> None:
+    b = rb.Bundles.from_config({"bundles": {"a": {"requires": ["b"]}, "b": {}}})
+    assert b.closure(["a"]) == ["b", "a"]
+    with pytest.raises(SyncError, match="does not exist"):
+        b.closure(["nope"])
