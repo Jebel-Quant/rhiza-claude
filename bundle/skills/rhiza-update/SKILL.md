@@ -69,7 +69,8 @@ Work through these steps. Stop and report if a precondition fails.
 
 ## 2. Resolve the target ref
 - Read `repository` and the current `ref` (or `template-branch`, whichever key is
-  present) from `.rhiza/template.yml`. Hold the repo as `TEMPLATE_REPO` — **this, not
+  present) from `.rhiza/template.yml`. Hold the current ref as `OLD_REF` (step 7's change
+  list starts there) and the repo as `TEMPLATE_REPO` — **this, not
   a hardcoded `jebel-quant/rhiza`**, is what to query. A repo may follow a fork, and
   bumping it to another project's tag would point the sync at a ref that doesn't
   exist there.
@@ -188,8 +189,20 @@ it named and stop, because a lock that can point outside the repo is not one to 
   erroring.
   - Body: the template repo + old ref → `$TARGET`, the count of files the sync
     changed, whether conflicts were resolved (taking upstream), anything left
-    unstaged in the working tree, and a line noting that **no gates were run — run
-    `/rhiza:quality` for a scorecard**.
+    unstaged in the working tree, **the change list below**, and a line noting that
+    **no gates were run — run `/rhiza:quality` for a scorecard**.
+  - **The change list** — only the template commits that reach *this* repo's bundles,
+    grouped by bundle, never the template's whole changelog. A script computes it from
+    the paths each bundle delivers; don't summarise the changelog yourself:
+    ```bash
+    uv run --python 3.12 --no-project python \
+        "${RHIZA_ROOT}/plugin/scripts/bundle_changes.py" . --from "$OLD_REF" --to "$TARGET"
+    ```
+    Exit **0**: paste its stdout into the body verbatim, including "No changes to the
+    selected bundles." when that is what it says. Exit **1** or **2**: put one line in
+    the body saying the change list is unavailable, with the script's error. Don't leave
+    the section out or open an empty one — a missing list must not read as "nothing
+    changed". Skip it when `OLD_REF` equals `$TARGET` (a re-sync).
 - Exit **1** from the opener means the CLI is missing or failed. Don't treat that as
   fatal — the branch is already pushed; relay its note and print the compare URL.
 

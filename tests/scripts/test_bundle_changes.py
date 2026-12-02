@@ -1,0 +1,252 @@
+"""Tests for the per-bundle change list (`scripts/bundle_changes.py`, #303).
+
+Each test builds a throwaway template repository with one commit per kind of change and two
+tags, plus a consumer whose `template.yml` points at it by path, so the acceptance criteria
+of Jebel-Quant/rhiza#1850 are checked against commits whose effect is known:
+
+- given two refs and the consumer's selection, exactly the relevant commits come back;
+- the body for a consumer selecting N bundles names no other bundle.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import bundle_changes as bc
+import pytest
+from _rhiza_common import SyncError
+from _rhiza_template import Template
+
+_BUNDLES = """\
+bundles:
+  core: {}
+  rust-core:
+    requires: [core]
+  github:
+    requires: [core]
+  github-tests:
+    requires: [core, github]
+  gitlab:
+    requires: [core]
+  remapped:
+    files:
+      - source: extras/tool.cfg
+        dest: tool.cfg
+profiles:
+  rust-local:
+    bundles: [core, rust-core]
+"""
+
+_STUB = "jobs:\n  ci:\n    uses: jebel-quant/rhiza/.github/workflows/rhiza_ci.yml@{tag}\n"
+_FOREIGN = "jobs:\n  x:\n    uses: someone/else/.github/workflows/theirs.yml@v1\n"
+
+
+def _git(repo: Path, *args: str) -> None:
+    """Run git in *repo*, failing the test on error."""
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)  # noqa: S603, S607
+
+
+def _commit(repo: Path, message: str, files: dict[str, str]) -> None:
+    """Write *files* and commit them as *message*."""
+    for rel, content in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "--no-verify", "-q", "-m", message)
+
+
+@pytest.fixture
+def template_repo(tmp_path: Path, hermetic_git: None) -> Path:
+    """A rhiza-shaped template with tags v1 and v2 and one commit per kind of change."""
+    repo = tmp_path / "template"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _commit(
+        repo,
+        "initial",
+        {
+            ".rhiza/template-bundles.yml": _BUNDLES,
+            "bundles/core/Makefile": "a\n",
+            "bundles/rust-core/deny.toml": "a\n",
+            "bundles/github/.github/CONFIG.md": "a\n",
+            "bundles/github-tests/.github/workflows/rhiza_ci.yml": _STUB.format(tag="v1"),
+            "bundles/github-tests/.github/workflows/foreign.yml": _FOREIGN,
+            "bundles/gitlab/.gitlab-ci.yml": "a\n",
+            "extras/tool.cfg": "a\n",
+            ".github/workflows/rhiza_ci.yml": "a\n",
+            "utils/tool.py": "a\n",
+        },
+    )
+    _git(repo, "tag", "v1")
+    _commit(repo, "fix(core): shim", {"bundles/core/Makefile": "b\n"})
+    _commit(repo, "fix(rust-core): deny", {"bundles/rust-core/deny.toml": "b\n"})
+    _commit(repo, "fix(ci): reusable workflow", {".github/workflows/rhiza_ci.yml": "b\n"})
+    _commit(repo, "fix(gitlab): pipeline", {"bundles/gitlab/.gitlab-ci.yml": "b\n"})
+    _commit(repo, "fix: remapped source", {"extras/tool.cfg": "b\n"})
+    _commit(repo, "chore: mother repo only", {"utils/tool.py": "b\n"})
+    _commit(
+        repo,
+        "chore: release v2",
+        {"bundles/github-tests/.github/workflows/rhiza_ci.yml": _STUB.format(tag="v2")},
+    )
+    _git(repo, "tag", "v2")
+    return repo
+
+
+def _consumer(tmp_path: Path, template_repo: Path, selection: str) -> Path:
+    """A consumer whose `template.yml` follows *template_repo* with *selection*."""
+    consumer = tmp_path / "consumer"
+    (consumer / ".rhiza").mkdir(parents=True)
+    (consumer / ".rhiza" / "template.yml").write_text(
+        f'repository: "{template_repo}"\nref: v1\n{selection}', encoding="utf-8"
+    )
+    return consumer
+
+
+def _run(tmp_path: Path, template_repo: Path, selection: str, *extra: str) -> int:
+    """Run `main` for a consumer with *selection*, from v1 to v2 unless *extra* overrides."""
+    consumer = _consumer(tmp_path, template_repo, selection)
+    return bc.main([str(consumer), "--from", "v1", "--to", "v2", *extra])
+
+
+def _subjects(tmp_path: Path, template_repo: Path, selection: str, capsys) -> dict[str, list[str]]:
+    """Return each bundle's commit subjects, from the --json output."""
+    assert _run(tmp_path, template_repo, selection, "--json") == bc.EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    return {b["bundle"]: [c["subject"] for c in b["commits"]] for b in payload["bundles"]}
+
+
+# --- Exactly the commits that reach the selection, and nothing else.
+
+
+def test_a_rust_local_consumer_sees_only_its_bundles(tmp_path, template_repo, capsys):
+    """No GitHub, no GitLab, no template-only commits, no release commit."""
+    assert _subjects(tmp_path, template_repo, "profiles: [rust-local]\n", capsys) == {
+        "core": ["fix(core): shim"],
+        "rust-core": ["fix(rust-core): deny"],
+    }
+
+
+def test_a_reusable_workflow_change_reaches_the_stub_bundle(tmp_path, template_repo, capsys):
+    """github-tests' folder changed only in the release; the workflow its stub calls changed."""
+    subjects = _subjects(tmp_path, template_repo, "templates: [github-tests]\n", capsys)
+    assert subjects == {
+        "core": ["fix(core): shim"],
+        "github-tests": ["fix(ci): reusable workflow"],
+    }
+
+
+def test_a_stub_calling_another_repository_adds_nothing(template_repo):
+    """`someone/else/...theirs.yml` is not a file of this template."""
+    paths = bc._delivered_paths(template_repo, ("v1", "v2"), ["bundles/github-tests/"])
+    assert paths == [".github/workflows/rhiza_ci.yml", "bundles/github-tests/"]
+
+
+def test_a_bundle_with_files_counts_its_sources(tmp_path, template_repo, capsys):
+    """A `files:` bundle is delivered from its sources, not from `bundles/<name>/`."""
+    assert _subjects(tmp_path, template_repo, "templates: [remapped]\n", capsys) == {
+        "remapped": ["fix: remapped source"]
+    }
+
+
+def test_a_branch_ref_resolves_through_origin(tmp_path, template_repo, capsys):
+    """`template-branch: dev` exists in a clone only as `origin/dev`."""
+    _git(template_repo, "branch", "dev", "v1")
+    consumer = _consumer(tmp_path, template_repo, "profiles: [rust-local]\n")
+    assert bc.main([str(consumer), "--from", "dev", "--to", "v2"]) == bc.EXIT_OK
+    assert "fix(core): shim" in capsys.readouterr().out
+
+
+def test_between_a_tag_and_itself_there_is_nothing(template_repo):
+    """And the renderer says so rather than printing an empty section."""
+    template = Template(repository=str(template_repo), ref="v2", profiles=["rust-local"])
+    assert bc.changes(template_repo, template, "v2", "v2") == []
+
+
+# --- The markdown body names only the bundles the consumer selected.
+
+
+def test_the_body_mentions_no_other_bundle(tmp_path, template_repo, capsys):
+    """rhiza#1850's acceptance: a consumer selecting N bundles reads about those N."""
+    assert _run(tmp_path, template_repo, "profiles: [rust-local]\n") == bc.EXIT_OK
+    body = capsys.readouterr().out
+    headings = [
+        line.removeprefix("#### ") for line in body.splitlines() if line.startswith("#### ")
+    ]
+    assert headings == ["core", "rust-core"]
+    for other in ("github", "gitlab", "remapped"):
+        assert other not in body
+
+
+# --- A failure is loud and distinct; never an empty, reassuring list.
+
+
+def test_an_unknown_profile_exits_1(tmp_path, template_repo, capsys):
+    """The sync's own error, naming the profiles that exist."""
+    assert _run(tmp_path, template_repo, "profiles: [nope]\n") == bc.EXIT_SELECTION
+    assert "Profile 'nope' was not found" in capsys.readouterr().err
+
+
+def test_an_unknown_bundle_exits_1(tmp_path, template_repo, capsys):
+    """A `templates:` typo is not silently dropped."""
+    assert _run(tmp_path, template_repo, "templates: [nope]\n") == bc.EXIT_SELECTION
+    assert "'nope' does not exist" in capsys.readouterr().err
+
+
+def test_an_unknown_ref_exits_2(tmp_path, template_repo, capsys):
+    """Git's own complaint, not a traceback and not a misreported selection."""
+    consumer = _consumer(tmp_path, template_repo, "profiles: [rust-local]\n")
+    assert bc.main([str(consumer), "--from", "v1", "--to", "v9"]) == bc.EXIT_GIT
+    assert "git failed" in capsys.readouterr().err
+
+
+def test_no_template_yml_exits_1(tmp_path, capsys):
+    """Not a rhiza-managed repo."""
+    assert bc.main([str(tmp_path), "--from", "v1", "--to", "v2"]) == bc.EXIT_SELECTION
+    assert "No template.yml" in capsys.readouterr().err
+
+
+def test_a_ref_without_the_bundles_file(template_repo):
+    """The config is read at the new ref; a ref that lacks it is a selection error."""
+    _git(template_repo, "checkout", "-q", "--orphan", "bare")
+    _git(template_repo, "rm", "-rqf", ".")
+    _commit(template_repo, "empty", {"README.md": "x\n"})
+    with pytest.raises(SyncError, match="does not exist at bare"):
+        bc._bundles_at(template_repo, "bare", ".rhiza/template-bundles.yml")
+
+
+def test_a_bundles_file_that_does_not_parse(template_repo):
+    """A damaged config is reported as such, not as a crash."""
+    _commit(template_repo, "break", {".rhiza/template-bundles.yml": "- just\n- a list\n"})
+    with pytest.raises(SyncError, match="does not parse"):
+        bc._bundles_at(template_repo, "HEAD", ".rhiza/template-bundles.yml")
+
+
+def test_parse_log_drops_release_commits_and_blank_lines():
+    """Release commits describe no bundle; a line without a subject is not a commit."""
+    assert bc.parse_log("aaa\tchore: release v2.0.0\n\nbbb\tfix: x\n") == [bc.Commit("bbb", "fix: x")]
+
+
+def test_nothing_to_report_says_so():
+    """An empty section would read like a rendering bug, or like nothing changed."""
+    assert bc.to_markdown([], "v1", "v2").endswith("No changes to the selected bundles.")
+
+
+class TestCommit:
+    def test_is_a_value(self):
+        assert bc.Commit("abc1234", "fix: x") == bc.Commit("abc1234", "fix: x")
+
+
+class TestBundleChanges:
+    def test_starts_empty(self):
+        entry = bc.BundleChanges("core")
+        assert (entry.paths, entry.commits) == ([], [])
+
+
+class TestGitFailed:
+    def test_carries_gits_complaint(self, template_repo):
+        with pytest.raises(bc.GitFailed, match="unknown revision|bad revision|Needed a single"):
+            bc._git(template_repo, ["rev-parse", "--verify", "v9^{commit}"])
