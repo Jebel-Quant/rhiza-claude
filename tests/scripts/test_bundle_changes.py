@@ -101,7 +101,7 @@ def _consumer(tmp_path: Path, template_repo: Path, selection: str) -> Path:
     consumer = tmp_path / "consumer"
     (consumer / ".rhiza").mkdir(parents=True)
     (consumer / ".rhiza" / "template.yml").write_text(
-        f'repository: "{template_repo}"\nref: v1\n{selection}', encoding="utf-8"
+        f'repository: "{template_repo.as_posix()}"\nref: v1\n{selection}', encoding="utf-8"
     )
     return consumer
 
@@ -227,7 +227,9 @@ def test_a_bundles_file_that_does_not_parse(template_repo):
 
 def test_parse_log_drops_release_commits_and_blank_lines():
     """Release commits describe no bundle; a line without a subject is not a commit."""
-    assert bc.parse_log("aaa\tchore: release v2.0.0\n\nbbb\tfix: x\n") == [bc.Commit("bbb", "fix: x")]
+    assert bc.parse_log("aaa\tchore: release v2.0.0\n\nbbb\tfix: x\n") == [
+        bc.Commit("bbb", "fix: x")
+    ]
 
 
 def test_nothing_to_report_says_so():
