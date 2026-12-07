@@ -22,17 +22,31 @@ resolved against ``template-bundles.yml`` at the *new* ref, as the sync resolves
 Release commits (``chore: release vX``) rewrite every stub's tag and say nothing about any
 bundle, so they are left out.
 
+The range starts where the repo was last synced. ``--base REV`` reads that from
+``.rhiza/template.lock`` *as committed at REV* -- its ``sha``, the commit the sync actually
+materialised -- rather than from ``template.yml``'s ref, which for a ``template-branch:``
+repo is a branch name that has long since moved (#308). It reads the lock at a revision,
+not on disk, because by the time a PR body is written the sync has already rewritten the
+lock to the new commit. With no lock at REV (a first sync) it falls back to the ref
+``template.yml`` held there. ``--from`` names the start explicitly instead.
+
+Subjects are written for the template's own tracker. In a consumer's PR a bare ``#1835``
+would link to the *consumer's* issue 1835, and an ``@handle`` would notify that user, so
+the markdown qualifies the one as ``owner/repo#1835`` and puts the other in backticks.
+``--json`` keeps the subjects as git has them.
+
 The template is cloned without blobs (``--filter=blob:none``): full history and trees, so
 ``git log -- <paths>`` works, and only the handful of files read here are fetched.
 
 Usage:
   uv run --python 3.12 --no-project python \
-      scripts/bundle_changes.py [TARGET] --from OLD --to NEW [--json]
+      scripts/bundle_changes.py [TARGET] (--base REV | --from OLD) --to NEW [--json]
 
 Exit codes:
   0  the change list was printed (possibly "No changes to the selected bundles.")
-  1  the selection cannot be resolved: no template.yml, or an unknown profile or bundle
-  2  a git failure: the clone, or a ref the template does not have
+  1  the selection cannot be resolved: no template.yml, an unknown profile or bundle, or
+     nothing at --base saying where the last sync started
+  2  a git failure: the clone, or a ref or revision that does not exist
 """
 
 from __future__ import annotations
@@ -46,6 +60,8 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _rhiza_bundles import Bundles, resolve_bundle_names  # noqa: E402
@@ -61,6 +77,13 @@ EXIT_GIT = 2
 _CALLS = re.compile(r"uses:\s*[\w.-]+/[\w.-]+/(\.github/workflows/[^@\s]+)@")
 # A release commit touches every stub (their `@tag`) and describes none of them.
 _RELEASE = re.compile(r"^chore: release v\d")
+# A bare issue/PR reference: `#12`, but not `o/r#12`, `&#12;` or `##12`.
+_ISSUE_REF = re.compile(r"(?<![\w/#&])#(\d+)\b")
+# A mention: `@name`, but not an e-mail address or one already in backticks.
+_MENTION = re.compile(r"(?<![\w`])@([A-Za-z0-9][\w-]*)")
+
+_LOCK = ".rhiza/template.lock"
+_CONFIG = ".rhiza/template.yml"
 
 
 class GitFailed(Exception):
@@ -107,6 +130,79 @@ def _show(repo: Path, ref: str, path: str) -> str | None:
         return None
 
 
+def _yaml_at(repo: Path, rev: str, path: str) -> dict[str, Any] | None:
+    """Parse *path* as *repo* had it at *rev*, or return ``None`` when it is absent there.
+
+    Raises:
+        SyncError: When the file exists but does not parse.
+    """
+    text = _show(repo, rev, path)
+    if text is None:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / Path(path).name
+        copy.write_text(text, encoding="utf-8")
+        try:
+            return load_yaml(copy)
+        except ValueError as exc:
+            raise SyncError(f"{path} at {rev} does not parse: {exc}") from exc
+
+
+def synced_from(target: Path, rev: str) -> tuple[str, str]:
+    """Return the template commit *target* was last synced to, as recorded at *rev*.
+
+    That is the lock's ``sha``, labelled with the lock's ``ref`` for the heading. With no
+    lock at *rev* -- a repo never synced -- it is the ref ``template.yml`` held there.
+
+    Returns:
+        ``(start, label)``: what the range starts from, and how to name it to a reader.
+
+    Raises:
+        GitFailed: When *rev* is not a commit of *target*.
+        SyncError: When neither file at *rev* says where to start.
+    """
+    _git(target, ["rev-parse", "--verify", f"{rev}^{{commit}}"])
+    lock = _yaml_at(target, rev, _LOCK) or {}
+    sha = str(lock.get("sha") or "")
+    if sha:
+        ref = str(lock.get("ref") or "")
+        return sha, f"{ref} ({sha[:7]})" if ref else sha[:7]
+    config = _yaml_at(target, rev, _CONFIG) or {}
+    ref = str(config.get("ref") or config.get("template-branch") or "")
+    if not ref:
+        raise SyncError(f"neither {_LOCK} nor {_CONFIG} at {rev} names a synced ref")
+    return ref, ref
+
+
+def repo_slug(repository: str) -> str:
+    """Return the ``owner/repo`` path a forge resolves a cross-repository reference against.
+
+    >>> repo_slug("jebel-quant/rhiza")
+    'jebel-quant/rhiza'
+    >>> repo_slug("https://gitlab.com/group/sub/project.git")
+    'group/sub/project'
+    >>> repo_slug("git@github.com:jebel-quant/rhiza.git")
+    'jebel-quant/rhiza'
+    """
+    if "://" in repository:
+        repository = urlparse(repository).path
+    elif repository.startswith("git@"):
+        repository = repository.partition(":")[2]
+    return repository.strip("/").removesuffix(".git")
+
+
+def for_another_repo(subject: str, slug: str) -> str:
+    """Rewrite *subject* so it links and notifies nothing in the repo it is pasted into.
+
+    >>> for_another_repo("fix: shim (#12) thanks @bot, see a/b#3", "o/r")
+    'fix: shim (o/r#12) thanks `@bot`, see a/b#3'
+    >>> for_another_repo("mail me@example.com", "o/r")
+    'mail me@example.com'
+    """
+    subject = _ISSUE_REF.sub(lambda m: f"{slug}#{m.group(1)}", subject)
+    return _MENTION.sub(lambda m: f"`@{m.group(1)}`", subject)
+
+
 def parse_log(text: str) -> list[Commit]:
     r"""Parse ``git log --format=%h%x09%s`` output, dropping release commits.
 
@@ -126,16 +222,19 @@ def parse_log(text: str) -> list[Commit]:
     return commits
 
 
-def to_markdown(entries: list[BundleChanges], old: str, new: str) -> str:
+def to_markdown(entries: list[BundleChanges], old: str, new: str, slug: str) -> str:
     """Render the change list for a sync PR body: one section per bundle, nothing else.
 
-    >>> print(to_markdown([BundleChanges("core", [], [Commit("abc1234", "fix: x")])], "v1", "v2"))
+    Issue references in a subject are qualified with *slug*, the template's ``owner/repo``.
+
+    >>> entry = BundleChanges("core", [], [Commit("abc1234", "fix: x (#7)")])
+    >>> print(to_markdown([entry], "v1", "v2", "o/r"))
     ### Template changes v1 → v2
     <BLANKLINE>
     #### core
     <BLANKLINE>
-    - fix: x (abc1234)
-    >>> print(to_markdown([], "v1", "v2"))
+    - fix: x (o/r#7) (abc1234)
+    >>> print(to_markdown([], "v1", "v2", "o/r"))
     ### Template changes v1 → v2
     <BLANKLINE>
     No changes to the selected bundles.
@@ -145,7 +244,7 @@ def to_markdown(entries: list[BundleChanges], old: str, new: str) -> str:
         lines.append("No changes to the selected bundles.")
     for entry in entries:
         lines += [f"#### {entry.bundle}", ""]
-        lines += [f"- {c.subject} ({c.sha})" for c in entry.commits]
+        lines += [f"- {for_another_repo(c.subject, slug)} ({c.sha})" for c in entry.commits]
         lines.append("")
     return "\n".join(lines).rstrip("\n")
 
@@ -156,16 +255,10 @@ def _bundles_at(clone: Path, ref: str, bundles_path: str) -> Bundles:
     Raises:
         SyncError: When the file is missing at *ref* or does not parse.
     """
-    text = _show(clone, ref, bundles_path)
-    if text is None:
+    config = _yaml_at(clone, ref, bundles_path)
+    if config is None:
         raise SyncError(f"{bundles_path} does not exist at {ref}")
-    with tempfile.TemporaryDirectory() as tmp:
-        config_file = Path(tmp) / "template-bundles.yml"
-        config_file.write_text(text, encoding="utf-8")
-        try:
-            return Bundles.from_config(load_yaml(config_file))
-        except ValueError as exc:
-            raise SyncError(f"{bundles_path} at {ref} does not parse: {exc}") from exc
+    return Bundles.from_config(config)
 
 
 def _delivered_paths(clone: Path, refs: tuple[str, str], sources: list[str]) -> list[str]:
@@ -249,18 +342,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "target", nargs="?", default=".", help="the rhiza-managed repo (default: .)"
     )
-    parser.add_argument(
-        "--from", dest="old", required=True, help="the ref the repo is synced to, e.g. v1.14.0"
+    start = parser.add_mutually_exclusive_group(required=True)
+    start.add_argument(
+        "--base",
+        metavar="REV",
+        help="start where the lock committed at REV says the last sync was, e.g. origin/main",
     )
+    start.add_argument("--from", dest="old", help="start at this template ref, e.g. v1.14.0")
     parser.add_argument("--to", dest="new", required=True, help="the ref it moves to, e.g. v1.15.0")
     parser.add_argument("--json", action="store_true", help="print JSON instead of markdown")
     args = parser.parse_args(argv)
     target = Path(args.target).resolve()
     work = Path(tempfile.mkdtemp())
     try:
-        template = load_template(target, target / ".rhiza" / "template.yml")
+        template = load_template(target, target / _CONFIG)
+        old, label = synced_from(target, args.base) if args.base else (args.old, args.old)
         _clone(template, work / "template")
-        entries = changes(work / "template", template, args.old, args.new)
+        entries = changes(work / "template", template, old, args.new)
     except SyncError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_SELECTION
@@ -270,9 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(
-        _payload(entries, args.old, args.new)
+        _payload(entries, old, args.new)
         if args.json
-        else to_markdown(entries, args.old, args.new)
+        else to_markdown(entries, label, args.new, repo_slug(template.repository))
     )
     return EXIT_OK
 

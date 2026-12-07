@@ -81,7 +81,7 @@ def template_repo(tmp_path: Path, hermetic_git: None) -> Path:
         },
     )
     _git(repo, "tag", "v1")
-    _commit(repo, "fix(core): shim", {"bundles/core/Makefile": "b\n"})
+    _commit(repo, "fix(core): shim (#12) thanks @bot", {"bundles/core/Makefile": "b\n"})
     _commit(repo, "fix(rust-core): deny", {"bundles/rust-core/deny.toml": "b\n"})
     _commit(repo, "fix(ci): reusable workflow", {".github/workflows/rhiza_ci.yml": "b\n"})
     _commit(repo, "fix(gitlab): pipeline", {"bundles/gitlab/.gitlab-ci.yml": "b\n"})
@@ -125,7 +125,7 @@ def _subjects(tmp_path: Path, template_repo: Path, selection: str, capsys) -> di
 def test_a_rust_local_consumer_sees_only_its_bundles(tmp_path, template_repo, capsys):
     """No GitHub, no GitLab, no template-only commits, no release commit."""
     assert _subjects(tmp_path, template_repo, "profiles: [rust-local]\n", capsys) == {
-        "core": ["fix(core): shim"],
+        "core": ["fix(core): shim (#12) thanks @bot"],
         "rust-core": ["fix(rust-core): deny"],
     }
 
@@ -134,7 +134,7 @@ def test_a_reusable_workflow_change_reaches_the_stub_bundle(tmp_path, template_r
     """github-tests' folder changed only in the release; the workflow its stub calls changed."""
     subjects = _subjects(tmp_path, template_repo, "templates: [github-tests]\n", capsys)
     assert subjects == {
-        "core": ["fix(core): shim"],
+        "core": ["fix(core): shim (#12) thanks @bot"],
         "github-tests": ["fix(ci): reusable workflow"],
     }
 
@@ -234,7 +234,128 @@ def test_parse_log_drops_release_commits_and_blank_lines():
 
 def test_nothing_to_report_says_so():
     """An empty section would read like a rendering bug, or like nothing changed."""
-    assert bc.to_markdown([], "v1", "v2").endswith("No changes to the selected bundles.")
+    assert bc.to_markdown([], "v1", "v2", "o/r").endswith("No changes to the selected bundles.")
+
+
+# --- Subjects pasted into another repo's PR link and notify nothing there (#308).
+
+
+def test_the_body_qualifies_issue_refs_and_disarms_mentions(tmp_path, template_repo, capsys):
+    """`#12` is the template's issue; in the consumer's PR it must say whose."""
+    assert _run(tmp_path, template_repo, "profiles: [rust-local]\n") == bc.EXIT_OK
+    body = capsys.readouterr().out
+    slug = bc.repo_slug(template_repo.as_posix())
+    assert f"fix(core): shim ({slug}#12) thanks `@bot`" in body
+    assert " (#12)" not in body
+
+
+@pytest.mark.parametrize(
+    ("repository", "slug"),
+    [
+        ("jebel-quant/rhiza", "jebel-quant/rhiza"),
+        ("https://github.com/jebel-quant/rhiza.git", "jebel-quant/rhiza"),
+        ("https://gitlab.com/group/sub/project/", "group/sub/project"),
+        ("git@github.com:jebel-quant/rhiza.git", "jebel-quant/rhiza"),
+    ],
+)
+def test_the_slug_is_the_path_a_forge_resolves(repository, slug):
+    """Shorthand, HTTPS and SSH spellings of one template qualify a reference the same way."""
+    assert bc.repo_slug(repository) == slug
+
+
+def test_json_keeps_subjects_as_git_has_them(tmp_path, template_repo, capsys):
+    """Only the markdown is rewritten; a machine reader gets the raw subject."""
+    subjects = _subjects(tmp_path, template_repo, "profiles: [rust-local]\n", capsys)
+    assert "fix(core): shim (#12) thanks @bot" in subjects["core"]
+
+
+# --- --base starts the range where the last sync really was (#308).
+
+
+def _synced_consumer(tmp_path: Path, template_repo: Path, config: str, lock: str | None) -> Path:
+    """A consumer git repo whose committed `template.yml` (and lock, if any) are given."""
+    consumer = tmp_path / "consumer"
+    files = {".rhiza/template.yml": f'repository: "{template_repo.as_posix()}"\n{config}'}
+    if lock is not None:
+        files[".rhiza/template.lock"] = lock
+    consumer.mkdir()
+    _git(consumer, "init", "-q", "-b", "main")
+    _commit(consumer, "synced", files)
+    return consumer
+
+
+def _sha(repo: Path, rev: str) -> str:
+    """The full commit id *rev* names in *repo*."""
+    return subprocess.run(  # noqa: S603, S607
+        ["git", "rev-parse", rev], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def test_a_branch_tracking_repo_starts_at_its_locked_sha(tmp_path, template_repo, capsys):
+    """`template-branch: main` names where it is going, not where it was synced."""
+    # Synced once main had the core fix (v1's first child), before anything else.
+    after_core = _sha(template_repo, "main~6")
+    consumer = _synced_consumer(
+        tmp_path,
+        template_repo,
+        "template-branch: main\nprofiles: [rust-local]\n",
+        f"sha: {after_core}\nref: main\n",
+    )
+    assert bc.main([str(consumer), "--base", "HEAD", "--to", "main", "--json"]) == bc.EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["from"] == after_core
+    # The core fix is the locked commit itself; only rust-core's comes after it.
+    assert {b["bundle"]: len(b["commits"]) for b in payload["bundles"]} == {"rust-core": 1}
+
+
+def test_the_heading_names_the_locked_ref_and_sha(tmp_path, template_repo, capsys):
+    """A reader sees which release, and exactly which commit, the list starts from."""
+    sha = _sha(template_repo, "v1")
+    consumer = _synced_consumer(
+        tmp_path, template_repo, "ref: v2\nprofiles: [rust-local]\n", f"sha: {sha}\nref: v1\n"
+    )
+    assert bc.main([str(consumer), "--base", "HEAD", "--to", "v2"]) == bc.EXIT_OK
+    assert f"### Template changes v1 ({sha[:7]}) → v2" in capsys.readouterr().out
+
+
+def test_a_lock_without_a_ref_is_named_by_its_sha(tmp_path, template_repo):
+    """An older lock may carry only the sha."""
+    sha = _sha(template_repo, "v1")
+    consumer = _synced_consumer(tmp_path, template_repo, "ref: v1\n", f"sha: {sha}\n")
+    assert bc.synced_from(consumer, "HEAD") == (sha, sha[:7])
+
+
+def test_with_no_lock_it_starts_at_the_committed_ref(tmp_path, template_repo):
+    """A repo never synced has no lock; template.yml's ref at the base is the best start."""
+    consumer = _synced_consumer(tmp_path, template_repo, "ref: v1\n", None)
+    assert bc.synced_from(consumer, "HEAD") == ("v1", "v1")
+
+
+def test_a_base_saying_nothing_is_a_selection_error(tmp_path, template_repo, capsys):
+    """No sha and no ref: refuse rather than guess a start."""
+    consumer = _synced_consumer(tmp_path, template_repo, "profiles: [rust-local]\n", None)
+    assert bc.main([str(consumer), "--base", "HEAD", "--to", "v2"]) == bc.EXIT_SELECTION
+    assert "names a synced ref" in capsys.readouterr().err
+
+
+def test_an_unknown_base_exits_2(tmp_path, template_repo, capsys):
+    """A base revision the consumer lacks is git's failure, not a selection one."""
+    consumer = _synced_consumer(tmp_path, template_repo, "ref: v1\nprofiles: [rust-local]\n", None)
+    assert bc.main([str(consumer), "--base", "nope", "--to", "v2"]) == bc.EXIT_GIT
+    assert "git failed" in capsys.readouterr().err
+
+
+def test_a_lock_that_does_not_parse(tmp_path, template_repo):
+    """A damaged lock at the base is reported as such."""
+    consumer = _synced_consumer(tmp_path, template_repo, "ref: v1\n", "- just\n- a list\n")
+    with pytest.raises(SyncError, match="template.lock at HEAD does not parse"):
+        bc.synced_from(consumer, "HEAD")
+
+
+def test_base_and_from_are_exclusive(tmp_path):
+    """One start, stated once."""
+    with pytest.raises(SystemExit):
+        bc.main([str(tmp_path), "--base", "HEAD", "--from", "v1", "--to", "v2"])
 
 
 class TestCommit:
