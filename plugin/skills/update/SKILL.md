@@ -47,8 +47,8 @@ Work through these steps. Stop and report if a precondition fails.
 
 ## 2. Resolve the target ref
 - Read `repository` and the current `ref` (or `template-branch`, whichever key is
-  present) from `.rhiza/template.yml`. Hold the current ref as `OLD_REF` (step 7's change
-  list starts there) and the repo as `TEMPLATE_REPO` — **this, not
+  present) from `.rhiza/template.yml`. Hold the current ref as `OLD_REF` (the PR body
+  names it) and the repo as `TEMPLATE_REPO` — **this, not
   a hardcoded `jebel-quant/rhiza`**, is what to query. A repo may follow a fork, and
   bumping it to another project's tag would point the sync at a ref that doesn't
   exist there.
@@ -174,13 +174,17 @@ it named and stop, because a lock that can point outside the repo is not one to 
     the paths each bundle delivers; don't summarise the changelog yourself:
     ```bash
     uv run --python 3.12 --no-project python \
-        "${CLAUDE_PLUGIN_ROOT}/scripts/bundle_changes.py" . --from "$OLD_REF" --to "$TARGET"
+        "${CLAUDE_PLUGIN_ROOT}/scripts/bundle_changes.py" . --base "origin/$DEFAULT" --to "$TARGET"
     ```
+    **Pass `--base`, not `--from "$OLD_REF"`.** The list starts at the commit the last sync
+    recorded in the lock on `$DEFAULT` — the base this PR merges into. `OLD_REF` is a
+    branch name for a `template-branch:` repo, and the lock on disk already names the new
+    commit by this step, so neither says where the last sync started.
     Exit **0**: paste its stdout into the body verbatim, including "No changes to the
-    selected bundles." when that is what it says. Exit **1** or **2**: put one line in
-    the body saying the change list is unavailable, with the script's error. Don't leave
-    the section out or open an empty one — a missing list must not read as "nothing
-    changed". Skip it when `OLD_REF` equals `$TARGET` (a re-sync).
+    selected bundles." when that is what it says — which is also what a re-sync gets, so
+    don't skip the step for one. Exit **1** or **2**: put one line in the body saying the
+    change list is unavailable, with the script's error. Don't leave the section out or
+    open an empty one — a missing list must not read as "nothing changed".
 - Exit **1** from the opener means the CLI is missing or failed. Don't treat that as
   fatal — the branch is already pushed; relay its note and print the compare URL.
 
