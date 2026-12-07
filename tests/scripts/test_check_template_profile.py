@@ -243,7 +243,7 @@ def test_e2e_the_template_defines_every_profile_init_writes_for_python(template_
 
 
 def test_e2e_the_template_defines_the_profile_a_rust_pointer_names(template_ref: str):
-    """Rust's profile exists at the pinned ref, since v1.3.0 shipped it.
+    """Rust's profile exists at the pinned ref: `rust-github-project`, since v1.15.0.
 
     Was written as "either defined or reported missing" while `rust-local` lived only on
     the template's default branch. It is a release fact now, so this asserts it: every
@@ -257,7 +257,13 @@ def test_e2e_the_template_defines_the_profile_a_rust_pointer_names(template_ref:
     assert summary["exit_code"] == ctp.EXIT_OK, summary
 
 
-def test_e2e_a_profile_no_template_defines_is_caught(template_ref: str):
-    """The historical bug, replayed: `rust-github-project` has never existed."""
-    summary = ctp.check(TEMPLATE_REPO, template_ref, ["rust-github-project"])
+def test_e2e_a_profile_no_template_defines_is_caught():
+    """The historical bug, replayed: `/init` wrote `rust-github-project` before it existed.
+
+    Pinned to v1.14.3, the last release without it, rather than to the suite's ref. This
+    test said the profile "has never existed" and asked the moving ref; v1.15.0 added it
+    and the drift job turned red (#307). A tag does not move, so this stays a true
+    negative whatever upstream ships next.
+    """
+    summary = ctp.check(TEMPLATE_REPO, "v1.14.3", ["rust-github-project"])
     assert summary["exit_code"] == ctp.EXIT_MISSING, summary

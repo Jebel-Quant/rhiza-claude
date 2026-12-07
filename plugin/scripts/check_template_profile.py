@@ -6,8 +6,9 @@ are checked before `/rhiza:init` writes the pointer — `git ls-remote` proves t
 reachable, and the ref comes from the template's own release list. The third was not
 checked at all, and it is the one that has been wrong twice:
 
-* `rust-github-project` was written into the pointer for a Rust repo. The template has
-  never defined it (commit `7021d43`).
+* `rust-github-project` was written into the pointer for a Rust repo, long before the
+  template defined it (commit `7021d43`). It arrived in v1.15.0, and `/init` writes it
+  now (#307) — behind this same check, which is what makes that safe.
 * `rust-local` replaced it. That profile exists on `jebel-quant/rhiza`'s default branch
   and in **no release** — and `/init` pins the latest *release*.
 

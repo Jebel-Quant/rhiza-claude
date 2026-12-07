@@ -85,12 +85,15 @@ jobs:
       # withdrawal as one clear line rather than as a fixture failing to build.
       #
       # The list must name every profile `init_scaffold.py`'s `_PROFILES` table can write —
-      # all four of `github-project`, `gitlab-project`, `rust-local`, `go-local`. Add a
-      # language there and it belongs here too: `go-local` was once absent, and the effect
-      # was that a withdrawn Go profile surfaced only as the Go fixture failing to build
-      # minutes later, which is the illegible version of the same news.
-      # `local` is checked as well and is the one exception: no `/rhiza:init` path writes
-      # it, but a hand-written pointer can name it, so it stays.
+      # all six of `github-project`, `gitlab-project`, `rust-github-project`,
+      # `rust-gitlab-project`, `go-github-project`, `go-gitlab-project`. Add a language
+      # there and it belongs here too: `go-local` was once absent, and the effect was that
+      # a withdrawn Go profile surfaced only as the Go fixture failing to build minutes
+      # later, which is the illegible version of the same news.
+      # Three more are checked that no `/rhiza:init` path writes any longer: `local`, which
+      # a hand-written pointer can name, and `rust-local`/`go-local`, which every Rust and
+      # Go pointer written before #307 names. A withdrawal of any of them still breaks a
+      # real repo's next `/rhiza:update`, so they stay.
       # Exit 1 (a profile is missing) fails the job and files the finding below. Exit 2
       # (the template could not be read) must not: a network blip is not upstream
       # withdrawing a profile, and filing a drift issue for it is how a weekly job earns
@@ -103,6 +106,7 @@ jobs:
           set +e
           uv run --python 3.12 --no-project python plugin/scripts/check_template_profile.py \
             local rust-local go-local github-project gitlab-project \
+            rust-github-project rust-gitlab-project go-github-project go-gitlab-project \
             --template-repo jebel-quant/rhiza --ref "$LATEST"
           status=$?
           set -e
@@ -122,8 +126,8 @@ jobs:
       # exercising the hand-rolled YAML parser while CI exercised PyYAML. One definition,
       # in the Makefile.
       #
-      # The Rust axis is included and needs no env var: v1.3.0 shipped `rust-local`, so
-      # the pinned PR runs exercise the sync too. `RHIZA_RUST_TEMPLATE_REF` still exists
+      # The Rust axis is included and needs no env var: the pinned release defines the
+      # Rust profile `/init` writes, so the pinned PR runs exercise the sync too. `RHIZA_RUST_TEMPLATE_REF` still exists
       # for pointing the Rust fixtures at an unreleased branch by hand.
       - name: Run the end-to-end tests against the latest template
         env:

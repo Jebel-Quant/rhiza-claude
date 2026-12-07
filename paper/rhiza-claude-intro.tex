@@ -124,8 +124,8 @@ one received.
 \textbf{rhiza} is that scaffolding kept once, in a \emph{template repository}:
 \href{https://github.com/jebel-quant/rhiza}{\texttt{jebel-quant/rhiza}}, one
 multi-language template serving Python, Rust and Go alike. The language you pick selects
-a \emph{profile} within it (\texttt{github-project}, \texttt{rust-local},
-\texttt{go-local}), never a different repository --- see \S\ref{sec:languages}.
+a \emph{profile} within it (\texttt{github-project}, \texttt{rust-github-project},
+\texttt{go-github-project}), never a different repository --- see \S\ref{sec:languages}.
 \textbf{rhiza-claude} --- this plugin --- is how an
 individual repository adopts that template, keeps up with its releases, and is told how
 well it is doing against the gates the template delivers.
@@ -711,13 +711,14 @@ is something you invoke, and the two commands that change a shared repository
 
 \cmd{init} offers Python, Rust and Go, and all three point at the same multi-language
 template. The language chooses a \emph{profile} inside it --- \texttt{github-project},
-\texttt{rust-local}, \texttt{go-local} --- never a different repository, which is worth
+\texttt{rust-github-project}, \texttt{go-github-project}, or each one's GitLab twin ---
+never a different repository, which is worth
 stating because ``a template per language'' is the natural assumption and it is wrong.
 
 They are not equally supported, and the difference is better known before the bootstrap
-than after. All three initialise, sync, report and release identically. What differs is
-the far end: \textbf{Rust and Go have no hosted CI workflows yet}, and \cmd{quality}'s
-gate list \emph{is} the Python profile --- the one this plugin has actually been run
+than after. All three initialise, sync, report and release identically, and since
+template v1.15.0 all three get hosted CI that runs their own gates. What differs is the
+far end: \cmd{quality}'s gate list \emph{is} the Python profile --- the one this plugin has actually been run
 against. On a Rust or Go repository it instead probes the \file{Makefile} for the targets
 that are really there, scores those, and marks the language-specific subcategories
 out-of-scope.
@@ -741,7 +742,8 @@ The words that carry the model, in one place. Each is used above in exactly this
         sync \emph{to} it.
   \item[profile]
         The subset of the template a language takes: \texttt{github-project},
-        \texttt{rust-local}, \texttt{go-local}. Chosen at \cmd{init}, recorded in the
+        \texttt{rust-github-project}, \texttt{go-github-project}. Chosen at \cmd{init}
+        by language and host, recorded in the
         pointer, and the reason three languages need only one template.
   \item[pointer --- \file{template.yml}]
         Declared intent: which template repository, and which pinned \texttt{ref}. The

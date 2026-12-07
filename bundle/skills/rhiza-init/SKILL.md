@@ -99,18 +99,21 @@ complete the local work and report that the remote steps are pending auth.
 
 - **Language** — ask (`AskUserQuestion`, default **python**): `python`, `rust` or `go`.
   It picks the default template repo, the `language:` key in the pointer, and the
-  profile: `python` gets `github-project`/`gitlab-project`, `rust` gets `rust-local` and
-  `go` gets `go-local`, on either host.
+  profile, which also follows the host: `python` gets `github-project`/`gitlab-project`,
+  `rust` gets `rust-github-project`/`rust-gitlab-project`, and `go` gets
+  `go-github-project`/`go-gitlab-project`.
 - **`TEMPLATE_REPO`** — default `jebel-quant/rhiza` for **all three languages**: that
   template is multi-language, layering a per-language toolchain bundle (`python-core`,
   `rust-core`, `go-core`) on a neutral `core`. Offer to override with any `owner/repo`
   (a fork), or to pick from `gh search repos --topic rhiza --json fullName`.
-- **Rust and Go get no hosted CI yet.** There is deliberately no `rust-github-project`
-  or `go-github-project`: those profiles are almost entirely CI workflows, and rhiza's
-  `github`/`gitlab` bundles still ship Python ones. **Say this to the user** when they
-  pick either, so no one waits for CI that was never configured: they get the full local
-  toolchain (cargo/clippy/nextest/llvm-cov/cargo-deny, or go test/golangci-lint/
-  govulncheck/revive) and add hosted CI when those workflows land.
+- **Rust and Go get hosted CI, from template v1.15.0 on.** Their profiles add the
+  template's workflows to the full local toolchain (cargo/clippy/nextest/llvm-cov/
+  cargo-deny, or go test/golangci-lint/govulncheck/revive): CI runs that language's gates,
+  CodeQL analyses it, Dependabot watches `cargo` or `gomod`, and the release job packages
+  for that language. Before v1.15.0 these profiles did not exist and Rust and Go were
+  local-only, because the hosted bundles shipped Python workflows. A template that still
+  lacks them — a fork, or `--ref` pinned below v1.15.0 — fails the profile check below,
+  and `rust-local`/`go-local` is then the profile to offer.
 - **Reachability** — `git ls-remote --exit-code https://<host>/$TEMPLATE_REPO`. If
   unreachable, **stop** — don't write a pointer at a repo that isn't there. (If `git`
   can't check, warn and continue.)
@@ -121,16 +124,17 @@ complete the local work and report that the remote steps are pending auth.
 - **Does `$TARGET` actually define the profile?** Check, don't assume — a pointer naming
   a profile the template doesn't define writes cleanly, merges, and then kills the
   *first* `/rhiza:update` with "Profile 'X' was not found", one step removed from the
-  mistake. This has happened twice (`rust-github-project`, which never existed;
-  `rust-local`, which exists on `jebel-quant/rhiza`'s default branch and in no release).
+  mistake. This has happened twice (`rust-github-project`, written long before v1.15.0
+  defined it; `rust-local`, while it existed on `jebel-quant/rhiza`'s default branch and in
+  no release).
   Reads one file from the template, so it costs a fraction of a sync:
 ```bash
 uv run --python 3.12 --no-project python \
   "${RHIZA_ROOT}/plugin/scripts/check_template_profile.py" "$PROFILE" \
   --template-repo "$TEMPLATE_REPO" --ref "$TARGET" --template-host <github|gitlab>
 ```
-  `$PROFILE` is what step 5 will write: `github-project`/`gitlab-project` for
-  python/go, `rust-local` for rust. **Exit 0** — proceed. **Exit 1** — the profile is
+  `$PROFILE` is what step 5 will write — the language's profile for this repo's host,
+  as listed above. **Exit 0** — proceed. **Exit 1** — the profile is
   missing; **stop before writing the pointer** and give the user the choice its output
   supports: pin a ref that does define it (`--ref main` tracks the template's default
   branch, unreleased but working), pick one of the profiles it lists, or wait for a
