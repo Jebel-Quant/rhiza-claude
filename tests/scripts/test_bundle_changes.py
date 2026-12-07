@@ -358,6 +358,66 @@ def test_base_and_from_are_exclusive(tmp_path):
         bc.main([str(tmp_path), "--base", "HEAD", "--from", "v1", "--to", "v2"])
 
 
+# --- A blob that cannot be fetched is a git failure, never "file missing" (#310).
+
+
+def _unreachable_clone(template_repo: Path, dest: Path) -> Path:
+    """A blobless clone of *template_repo* whose promisor remote has gone away.
+
+    Trees and history are local, so absence can still be decided; every blob fetch fails,
+    which is what a dropped network does to the real clone mid-run.
+    """
+    _git(template_repo, "config", "uploadpack.allowFilter", "true")
+    subprocess.run(  # noqa: S603, S607
+        [
+            "git",
+            "clone",
+            "-q",
+            "--filter=blob:none",
+            "--no-checkout",
+            template_repo.as_uri(),
+            str(dest),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    _git(dest, "remote", "set-url", "origin", (dest.parent / "gone").as_uri())
+    return dest
+
+
+def test_an_unfetchable_file_raises_rather_than_reading_as_absent(tmp_path, template_repo):
+    """The file is in the tree; only its content is out of reach."""
+    clone = _unreachable_clone(template_repo, tmp_path / "clone")
+    with pytest.raises(bc.GitFailed):
+        bc._show(clone, "v2", "bundles/core/Makefile")
+
+
+def test_absence_is_decided_without_the_network(tmp_path, template_repo):
+    """A path the tree lacks is still `None` with the remote gone: no fetch was needed."""
+    clone = _unreachable_clone(template_repo, tmp_path / "clone")
+    assert bc._show(clone, "v2", "bundles/core/nope.txt") is None
+
+
+def test_an_unfetchable_stub_is_not_silently_dropped(tmp_path, template_repo):
+    """Before #310 its workflow calls vanished and the list came out short, exit 0."""
+    clone = _unreachable_clone(template_repo, tmp_path / "clone")
+    with pytest.raises(bc.GitFailed):
+        bc._delivered_paths(clone, ("v1", "v2"), ["bundles/github-tests/"])
+
+
+def test_an_unfetchable_bundles_file_exits_2_not_1(tmp_path, template_repo, capsys, monkeypatch):
+    """A fetch failure is git's, not a missing `template-bundles.yml` (a selection error)."""
+
+    def broken_clone(template: Template, dest: Path) -> None:
+        _unreachable_clone(template_repo, dest)
+
+    monkeypatch.setattr(bc, "_clone", broken_clone)
+    assert _run(tmp_path, template_repo, "templates: [github-tests]\n") == bc.EXIT_GIT
+    err = capsys.readouterr().err
+    assert "git failed" in err
+    assert "does not exist" not in err
+
+
 class TestCommit:
     def test_is_a_value(self):
         assert bc.Commit("abc1234", "fix: x") == bc.Commit("abc1234", "fix: x")

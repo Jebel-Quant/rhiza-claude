@@ -46,7 +46,8 @@ Exit codes:
   0  the change list was printed (possibly "No changes to the selected bundles.")
   1  the selection cannot be resolved: no template.yml, an unknown profile or bundle, or
      nothing at --base saying where the last sync started
-  2  a git failure: the clone, or a ref or revision that does not exist
+  2  a git failure: the clone, a ref or revision that does not exist, or a file the
+     template has that could not be fetched
 """
 
 from __future__ import annotations
@@ -123,17 +124,28 @@ def _git(repo: Path, args: list[str]) -> str:
 
 
 def _show(repo: Path, ref: str, path: str) -> str | None:
-    """Return *path*'s content at *ref*, or ``None`` when it does not exist there."""
-    try:
-        return _git(repo, ["show", f"{ref}:{path}"])
-    except GitFailed:
+    """Return *path*'s content at *ref*, or ``None`` when it does not exist there.
+
+    Absence is decided from the tree, never from ``git show`` failing (#310). In a
+    blobless clone ``git show`` fetches the blob on demand, so it also fails when the
+    *network* does -- and reading that as "no such file" silently dropped a stub's
+    workflows from the list (exit 0, short list) or misreported a fetch failure as a
+    missing ``template-bundles.yml`` (exit 1). ``ls-tree`` reads only trees, which such
+    a clone already holds, so the question "is it there?" needs no network at all.
+
+    Raises:
+        GitFailed: When *ref* is not a commit, or the content cannot be read.
+    """
+    if not _git(repo, ["ls-tree", "--name-only", ref, "--", path]).strip():
         return None
+    return _git(repo, ["show", f"{ref}:{path}"])
 
 
 def _yaml_at(repo: Path, rev: str, path: str) -> dict[str, Any] | None:
     """Parse *path* as *repo* had it at *rev*, or return ``None`` when it is absent there.
 
     Raises:
+        GitFailed: When the file exists but cannot be read.
         SyncError: When the file exists but does not parse.
     """
     text = _show(repo, rev, path)
