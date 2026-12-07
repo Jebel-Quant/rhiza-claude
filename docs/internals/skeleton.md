@@ -63,7 +63,7 @@ Same shape, different manifest — and each has one thing the others don't:
 | --- | --- | --- |
 | initialiser | `cargo init --lib` | `go mod init <module path>` |
 | manifest | `Cargo.toml` | `go.mod` |
-| profile | `rust-local` | `go-local` |
+| profile | `rust-github-project` (`rust-gitlab-project` on GitLab) | `go-github-project` (`go-gitlab-project` on GitLab) |
 | docs gate | `#![warn(missing_docs)]` — a `//!` crate doc is **prepended**, never substituted, because cargo's stub holds the crate's only test | revive's `exported` rule — a `doc.go` package comment, since `go mod init` writes no Go file at all |
 | metadata | `[package]` gains `description`, `repository`, `homepage`, `authors` | **nothing to add**: `go.mod` has no such fields |
 | lockfile | `cargo generate-lockfile`, since `cargo init` writes no `Cargo.lock` | none: `go.sum` only exists once there are dependencies |

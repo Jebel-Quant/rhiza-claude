@@ -45,22 +45,21 @@ DEFAULT_TEMPLATE_REPO = {
 # for backwards compatibility — renaming them would break the pointer of every repo
 # already synced.
 #
-# Rust and Go map both hosts to their `-local` profile, because that is the only profile
-# the template defines for either. Hosted-CI profiles are made almost entirely of
-# workflows, and the template's `github`/`gitlab` bundles still ship Python ones (a
-# release job running `uv build` against PyPI, Dependabot declaring the `uv` ecosystem),
-# so they land together with each language's workflows. Writing a pointer at a
-# `rust-github-project` that does not exist would fail the first sync with
-# "Profile 'rust-github-project' was not found"; a Rust or Go repo gets working local
-# tooling now and gains CI when it exists.
+# Rust and Go map each host to its hosted-CI profile, which the template has defined since
+# v1.15.0. Until then they mapped both hosts to `-local`: hosted profiles are made almost
+# entirely of workflows, and the `github`/`gitlab` bundles shipped Python ones (a release
+# job running `uv build` against PyPI), so a Rust repo would have got CI that failed on its
+# first run. v1.15.0's reusable workflows ask rhiza-task for the language layer instead,
+# which is what made `rust-github-project` & co. possible (#307). `/rhiza:init` pins the
+# template's latest release, so a new pointer always names a ref that defines them.
 #
 # `scripts/check_template_profile.py` is what keeps this table honest — `/rhiza:init`
 # checks the profile against the ref it is about to pin, because every wrong entry here
 # has cost a user their first `/rhiza:update` rather than failing at `/init`.
 _PROFILES: dict[str, dict[str, str]] = {
     "python": {"github": "github-project", "gitlab": "gitlab-project"},
-    "go": {"github": "go-local", "gitlab": "go-local"},
-    "rust": {"github": "rust-local", "gitlab": "rust-local"},
+    "go": {"github": "go-github-project", "gitlab": "go-gitlab-project"},
+    "rust": {"github": "rust-github-project", "gitlab": "rust-gitlab-project"},
 }
 
 

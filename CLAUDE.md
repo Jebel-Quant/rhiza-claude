@@ -386,12 +386,14 @@ off `main` and open a PR — never push to the default branch.
   rests on — `python_synced_repo` is unseeded, `synced_repo` hand-writes a module and
   would hide it.
 - **The pinned template ref decides which profiles the suite can exercise, and which
-  *shape* of repo it tests.** `rust-local` and `go-local` arrived in rhiza **v1.3.0**, so
-  `PINNED_TEMPLATE_REF` names that release or later (**v1.5.2** today) — which is why both
-  syncs run on every PR instead of skipping for want of a released profile. Before bumping
-  it, check the new ref still defines what `/init` writes:
-  `plugin/scripts/check_template_profile.py rust-local go-local github-project
-  gitlab-project --template-repo jebel-quant/rhiza --ref <tag>`. A ref that doesn't now
+  *shape* of repo it tests.** `/init` writes `rust-github-project`/`go-github-project`
+  (and the GitLab twins), which arrived in rhiza **v1.15.0**, so `PINNED_TEMPLATE_REF`
+  names that release or later (**v1.15.1** today) — which is why both syncs run on every
+  PR instead of skipping for want of a released profile. Before bumping it, check the new
+  ref still defines what `/init` writes:
+  `plugin/scripts/check_template_profile.py github-project gitlab-project
+  rust-github-project rust-gitlab-project go-github-project go-gitlab-project
+  --template-repo jebel-quant/rhiza --ref <tag>`. A ref that doesn't now
   **fails** those fixtures rather than skipping them — see `require_language_profile`.
 
   **A bump across a template major is not a one-line change, and a pin sitting still is
@@ -400,7 +402,12 @@ off `main` and open a PR — never push to the default branch.
   `make` targets — a repo no new user can get. The suite was green about the wrong world,
   which is the failure a pin exists to prevent wearing the opposite face. When you bump,
   read the diff for what a synced repo *is* now, not only for whether the profiles
-  resolve.
+  resolve. It happened again at v1.15.0, which gave Rust and Go hosted CI: the only red
+  test was one asserting `rust-github-project` "has never existed" (#307). The fix was
+  changing what `/init` writes; that test kept its expectation and moved to a ref that
+  cannot change (v1.14.3), rather than being bent to pass.
 - **One template, three languages.** `jebel-quant/rhiza` is the default for python, rust
-  and go alike; the language selects the *profile* (`github-project`, `rust-local`,
-  `go-local`), never a different repository.
+  and go alike; the language (and host) selects the *profile* (`github-project`,
+  `rust-github-project`, `go-github-project`, or a GitLab twin), never a different
+  repository. `rust-local`/`go-local` still exist upstream and name every Rust and Go
+  pointer written before #307.

@@ -20,8 +20,8 @@ repo from a pinned template release and scores the result.
 
 !!! note "Python is the fully-supported axis"
     All three languages sync, update, release and report the same way. What differs is
-    the far end: **Rust and Go have no hosted CI workflows yet**, and
-    [`/rhiza:quality`](skills/quality.md)'s gate list is the Python profile, so on a
+    the far end: [`/rhiza:quality`](skills/quality.md)'s gate list is the Python
+    profile, so on a
     Rust or Go repo it scores the targets it *discovers* in your Makefile and marks
     language-specific subcategories out-of-scope. A worked first run below is Python;
     see [Language support](#language-support) for the full comparison.
@@ -141,14 +141,15 @@ the loop, see **[Without Claude Code](headless.md)**.
 
 `/rhiza:init` offers Python, Go and Rust, and all three point at the same
 multi-language template — the language selects a *profile* (`github-project`,
-`rust-local`, `go-local`), never a different repository. They are **not equally
+`rust-github-project`, `go-github-project`, or each one's GitLab twin), never a different
+repository. They are **not equally
 supported**, and the difference is worth knowing before the bootstrap, not after.
 
 | | Python | Rust | Go |
 | --- | --- | --- | --- |
 | `/init`, `/update`, `/status`, `/release`, `/detach` | ✅ | ✅ | ✅ |
 | Local toolchain from the template | ✅ | ✅ cargo, clippy, nextest, llvm-cov, cargo-deny | ✅ go test, golangci-lint, govulncheck, revive |
-| Hosted CI workflows | ✅ | ❌ none yet | ❌ none yet |
+| Hosted CI workflows | ✅ | ✅ from template v1.15.0 | ✅ from template v1.15.0 |
 | `/quality` gate list | ✅ known and named | ⚠️ discovered at runtime | ⚠️ discovered at runtime |
 | Test-layout parity subcategory | ✅ | n/a | n/a |
 
@@ -163,9 +164,10 @@ honestly where a guessed table would lie. The cost is that a Rust or Go scorecar
 on a narrower base than a Python one — so `/quality` states in its own output which
 gates it discovered and which subcategories it skipped.
 
-There is deliberately no `rust-github-project` or `go-github-project` profile: those are
-almost entirely CI workflows, and rhiza's `github`/`gitlab` bundles still ship Python
-ones. Until those land, add hosted CI yourself.
+Hosted CI for Rust and Go arrived in template **v1.15.0**, with `rust-github-project`,
+`go-github-project` and their GitLab twins; `/rhiza:init` writes those. A repo set up
+earlier names `rust-local` or `go-local`, which still exist and still sync, local-only:
+switch its `profiles:` entry by hand to take the hosted CI on its next `/rhiza:update`.
 
 The worked first run below is Python.
 

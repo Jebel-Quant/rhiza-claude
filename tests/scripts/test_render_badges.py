@@ -305,10 +305,10 @@ def test_e2e_a_real_crate_gets_a_rust_badge_carrying_its_own_edition(rust_crate)
 
 
 def test_e2e_a_crate_with_no_ci_gets_no_ci_badge(rust_crate):
-    """`rust-local` ships no workflows, and a badge for absent CI is a broken image.
+    """A crate not yet synced has no workflows, and a badge for absent CI is a broken image.
 
-    "Omit, don't fake" is the renderer's whole rule, and the Rust profile is the case
-    where the omission is permanent rather than a detection failure.
+    "Omit, don't fake" is the renderer's whole rule. `/rhiza:docs` can run before the first
+    `/rhiza:update` delivers the Rust profile's CI, and this is that crate.
     """
     assert not list((rust_crate / ".github").glob("workflows/*.yml")), (
         "the fixture crate has CI after all — this test no longer asserts what it claims"

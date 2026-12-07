@@ -173,8 +173,7 @@ details in [quality-charter](../internals/quality-charter.md).
     is **not comparable** to a Python one, so the command states in its own output which
     gates were discovered and which subcategories were skipped.
 
-    See [Language support](../index.md) for what else differs — notably that neither
-    Rust nor Go has hosted CI workflows yet.
+    See [Language support](../index.md) for what else differs between the languages.
 
 ## Why gates run through `make`
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import init_scaffold as scaf
+import pytest
 from conftest import assert_ok, run_cmd
 
 # --- profile helper ----------------------------------------------------------
@@ -41,7 +42,7 @@ def test_template_yml_gitlab_repo_still_clones_the_template_from_github():
     Username". The profile must switch; the clone URL must not.
     """
     out = scaf.render_template_yml("jebel-quant/rhiza", "v2.0.0", "gitlab", "go")
-    assert "  - go-local" in out
+    assert "  - go-gitlab-project" in out
     assert "language: go" in out
     assert "template-host" not in out, "the template is on GitHub, not GitLab"
 
@@ -98,21 +99,23 @@ def test_scaffold_rust_uses_the_shared_template_and_a_rust_profile(tmp_path):
         template_repo=scaf.DEFAULT_TEMPLATE_REPO["rust"],
         ref="main",
     )
-    assert summary["profile"] == "rust-local"
+    assert summary["profile"] == "rust-github-project"
     tpl = (tmp_path / ".rhiza" / "template.yml").read_text(encoding="utf-8")
     assert "jebel-quant/rhiza" in tpl
     assert "language: rust" in tpl
-    assert "  - rust-local" in tpl
+    assert "  - rust-github-project" in tpl
 
 
-def test_rust_resolves_to_a_profile_the_template_actually_defines(tmp_path):
-    """Both hosts map to rust-local: hosted Rust profiles arrive with the workflows.
+@pytest.mark.parametrize("language", ["rust", "go"])
+def test_rust_and_go_get_hosted_ci_on_the_host_they_live_on(language):
+    """Each host gets its own hosted profile, which the template defines since v1.15.0.
 
-    A pointer at a `rust-github-project` that does not exist fails the very first
-    sync, which is a worse first experience than local-only tooling that works.
+    Both hosts used to map to `-local`, because the hosted bundles shipped Python
+    workflows (#307). The e2e profile checks against the pinned release are what make this
+    table safe: a pointer at a profile the ref lacks fails the very first sync.
     """
-    assert scaf.profile_for_host("github", "rust") == "rust-local"
-    assert scaf.profile_for_host("gitlab", "rust") == "rust-local"
+    assert scaf.profile_for_host("github", language) == f"{language}-github-project"
+    assert scaf.profile_for_host("gitlab", language) == f"{language}-gitlab-project"
 
 
 def test_an_unknown_language_still_gets_a_profile(tmp_path):
@@ -136,7 +139,7 @@ def test_scaffold_go_defaults(tmp_path):
         ref="main",
     )
     assert summary["created"] == [".rhiza/template.yml"]
-    assert summary["profile"] == "go-local"
+    assert summary["profile"] == "go-github-project"
     tpl = (tmp_path / ".rhiza" / "template.yml").read_text(encoding="utf-8")
     assert "language: go" in tpl
     assert 'repository: "jebel-quant/rhiza"' in tpl
@@ -161,7 +164,7 @@ def test_main_language_selects_the_profile_not_a_separate_template(tmp_path, cap
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["template_repository"] == "jebel-quant/rhiza"
-    assert payload["profile"] == "go-local"
+    assert payload["profile"] == "go-github-project"
 
 
 def test_main_text_output(tmp_path, capsys):
@@ -325,24 +328,31 @@ def test_e2e_the_rust_sync_delivers_the_rust_toolchain_layer(rust_synced_repo):
     assert any(f.endswith(".toml") or f.endswith(".yml") for f in lock["files"]), lock["files"]
 
 
-def test_e2e_the_rust_profile_ships_no_hosted_ci_and_that_is_deliberate(rust_synced_repo):
-    """`rust-local` is local tooling only — asserting CI here would demand a wrong thing.
+def _assert_hosted_ci_for(repo, ecosystem: str) -> None:
+    """*repo* got the template's hosted CI, configured for its own language.
 
-    The template's `github`/`gitlab` bundles still ship *Python* workflows (a release job
-    running `uv build` against PyPI), so a Rust profile including them would deliver CI
-    that fails on its first run. The absence is the design, and a test that expected
-    workflows would be the thing that's wrong.
+    A CI stub calling the template's reusable workflow, Dependabot watching the language's
+    own *ecosystem*, and no marimo workflow, since notebooks are Python. Until #307 these
+    tests asserted the opposite: the hosted bundles shipped Python workflows, so Rust and
+    Go were synced local-only on purpose.
     """
-    workflows = rust_synced_repo / ".github" / "workflows"
-    assert not workflows.exists() or not list(workflows.glob("*.yml")), (
-        "the Rust profile is local-only; hosted CI arrives with the Rust workflows"
-    )
+    ci = repo / ".github" / "workflows" / "rhiza_ci.yml"
+    assert ci.is_file(), "the hosted profile delivered no CI workflow"
+    assert "jebel-quant/rhiza/.github/workflows/rhiza_ci.yml@" in ci.read_text(encoding="utf-8")
+    dependabot = (repo / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    assert f'package-ecosystem: "{ecosystem}"' in dependabot
+    assert not (repo / ".github" / "workflows" / "rhiza_marimo.yml").exists()
+
+
+def test_e2e_the_rust_profile_ships_hosted_ci_for_rust(rust_synced_repo):
+    """`rust-github-project` delivers CI that runs Rust gates, not Python ones."""
+    _assert_hosted_ci_for(rust_synced_repo, "cargo")
 
 
 # --- end-to-end: the Go axis --------------------------------------------------
 
 
-def test_e2e_the_go_pointer_names_the_shared_template_and_go_local(go_module):
+def test_e2e_the_go_pointer_names_the_shared_template_and_its_go_profile(go_module):
     """Go follows `jebel-quant/rhiza` like the other two — one multi-language template."""
     from conftest import language_profile_name
 
@@ -374,11 +384,6 @@ def test_e2e_the_go_sync_delivers_the_go_toolchain_layer(go_synced_repo):
     assert (go_synced_repo / "Makefile").is_file()
 
 
-def test_e2e_the_go_profile_ships_no_hosted_ci_and_that_is_deliberate(go_synced_repo):
-    """`go-local` is local tooling only, for the same reason `rust-local` is.
-
-    The template's `github`/`gitlab` bundles still ship *Python* workflows, so a Go
-    profile including them would deliver CI that fails on its first run.
-    """
-    workflows = go_synced_repo / ".github" / "workflows"
-    assert not workflows.exists() or not list(workflows.glob("*.yml"))
+def test_e2e_the_go_profile_ships_hosted_ci_for_go(go_synced_repo):
+    """`go-github-project` delivers CI that runs Go gates, not Python ones."""
+    _assert_hosted_ci_for(go_synced_repo, "gomod")

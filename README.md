@@ -423,9 +423,10 @@ table of targets for templates this plugin has never run against would be prose
 asserting things it can't back. But it does mean a Rust or Go scorecard rests on a
 narrower base than a Python one, and `/quality` now says so in its own output.
 
-There is deliberately no `rust-github-project` or `go-github-project` profile — those
-are almost entirely CI workflows, and rhiza's `github`/`gitlab` bundles still ship
-Python ones. Add hosted CI yourself until those land.
+Rust and Go get hosted CI from template v1.15.0 on — `/rhiza:init` writes
+`rust-github-project` or `go-github-project` (or the GitLab twin). A repo set up earlier
+names `rust-local`/`go-local` and stays local-only until its `profiles:` entry is
+switched by hand.
 
 ## Layout
 

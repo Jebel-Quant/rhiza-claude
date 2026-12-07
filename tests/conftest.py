@@ -176,7 +176,13 @@ TEMPLATE_REPO = "jebel-quant/rhiza"
 # The synthetic fixtures below still model the old shape on purpose: a repo may pin any
 # ref, so `/status`, `/quality` and `sync_readme_help` must keep handling an included
 # make layer. Only the fixtures that sync the *real* template follow the pin.
-PINNED_TEMPLATE_REF = "v1.5.2"
+#
+# **v1.15.1 is the first pin with hosted Rust and Go CI** (#307). v1.15.0 added
+# `rust-github-project`, `go-github-project` and their GitLab twins, and `/init` now writes
+# them, so the Rust and Go fixtures sync hosted workflows where they used to sync none. The
+# drift job caught it: its replayed-bug test asserted `rust-github-project` "has never
+# existed", and against v1.15.1 it did. Every other e2e test passed there unchanged.
+PINNED_TEMPLATE_REF = "v1.15.1"
 
 
 def commit_sync(repo: Path) -> None:
@@ -660,10 +666,11 @@ def language_template_ref(language: str) -> str:
 def require_language_profile(language: str, ref: str) -> None:
     """Fail unless the template at *ref* defines the profile *language*'s pointer names.
 
-    A **failure**, not a skip, since v1.3.0: the pinned ref defines `rust-local` and
-    `go-local`, so an absence means either the pin names a ref that cannot serve such a
-    repo (ours to fix) or upstream withdrew the profile (news the drift job exists to
-    deliver, and files an issue about). Skipping either of those is how a language axis
+    A **failure**, not a skip: the pinned ref defines every profile `/init` writes for
+    Rust and Go (`-local` since v1.3.0, the hosted ones since v1.15.0), so an absence
+    means either the pin names a ref that cannot serve such a repo (ours to fix) or
+    upstream withdrew the profile (news the drift job exists to deliver, and files an
+    issue about). Skipping either of those is how a language axis
     stops being covered while the suite still reads green — which is precisely what these
     fixtures were added to prevent.
 
@@ -818,7 +825,7 @@ def go_module(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="session")
 def go_synced_repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A Go module genuinely synced from the template's `go-local` profile."""
+    """A Go module genuinely synced from the template's Go profile."""
     return _build_synced(tmp_path_factory, "go")
 
 
