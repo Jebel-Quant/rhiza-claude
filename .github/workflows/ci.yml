@@ -278,8 +278,20 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install make --no-progress --yes
 
+      # On Windows, hand make the uvx that setup-uv installed, in a form native make can
+      # stat. The Makefile's own `command -v uvx` finds it, but as the MSYS path
+      # `/c/.../uvx`: choco's make cannot stat that (the file is `C:/.../uvx.exe`), so it
+      # treats uvx as missing and runs the Makefile's install.sh fallback. That fallback
+      # needs `unzip`, which the windows-2025 image dropped in 20261207 — the leg went red
+      # on an unrelated Dependabot PR. Before that it passed only by quietly downloading
+      # a second, unpinned uv next to the pinned one.
       - name: Run the platform-portable test subset
-        run: make portable
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            make portable UVX="$(cygpath -m "$(command -v uvx.exe)")"
+          else
+            make portable
+          fi
 
   # A single required status check standing in front of the whole workflow. Branch
   # protection is meant to name this context and nothing else, so `lint`, `tests` and
