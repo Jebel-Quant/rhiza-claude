@@ -35,7 +35,7 @@ interrogate==1.7.0
 # Test suite: `make test`, `make e2e`.
 pytest==9.2.0
 pytest-cov==7.1.0
-PyYAML==6.0.4
+PyYAML==6.0.5
 
 # Security audit: `make audit`.
 bandit==1.9.4
