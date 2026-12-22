@@ -5,6 +5,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and entries are generated from [Conventional Commits](https://www.conventionalcommits.org).
 
+## [1.1.0] - 2026-12-22
+
+### New Features
+- Add /rhiza:history to triage open PRs and issues together (#272) (#273)
+- Fail the build on any scripts/ block above complexity 12 (#295) (#300)
+- *(update)* List only the template changes that reach this repo's bundles (#303) (#304)
+- *(init)* Give Rust and Go hosted CI, and pin the template at v1.15.1 (#307) (#312)
+- *(release)* Wait for the user to merge, then tag in the same run (#318)
+
+### Bug Fixes
+- Stop set_python_version rewriting past the classifiers array (#286)
+- Remove a license-files array written across lines whole (#287)
+- Restore changelog and book-serve, list fmt in make help (#296) (#299)
+- *(update)* Qualify template issue refs and start the change list at the locked sha (#308) (#309)
+- *(update)* Tell an unfetchable blob from a missing file in bundle_changes (#310) (#311)
+- *(ci)* Pass setup-uv's uvx to make on the Windows leg (#315)
+
+### Documentation
+- Refresh CLAUDE.md's complexity census to 571/1788 blocks (#294) (#298)
+
+### Maintenance
+- Bring sync() and unmanaged_conflicts under the C(12) bar (#293) (#297)
+
 ## [1.0.0] - 2026-10-09
 
 ### New Features
