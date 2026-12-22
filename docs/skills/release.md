@@ -2,7 +2,7 @@
 
 Land a release **through a pull request**, in one run: bump every version location the
 repo declares, regenerate the changelog, open a release PR, let the forge merge it once
-its checks pass, and tag the commit that actually landed.
+its checks pass or wait for you to merge it, and tag the commit that actually landed.
 
 ```
 /rhiza:release [version e.g. v1.4.0]
@@ -47,20 +47,22 @@ not a target.
 6. **Bumps every declared location** — `bump-my-version bump --new-version`, then shows
    `git diff --stat`.
 7. **Prepends a `CHANGELOG.md` section** for the unreleased commits, labelled with the
-   new tag, then checks the diff touches nothing else. See below for why it prepends.
+   new tag, then checks the diff touches nothing else. See below for why it prepends. A
+   repo with no changelog gets one, starting with this release.
 8. **Commits the bump on a release branch** — `chore: release vX.Y.Z`, on a branch from
    [pr-base](../internals/pr-base.md), pushed. **No tag yet.**
 9. **Opens the release PR.**
 10. **Hands the merge to the forge** — `gh pr merge --squash --auto`, or
     `glab mr merge --squash --auto-merge --yes`, through
     `plugin/scripts/platform_cli.py pr-merge`. A repo with auto-merge switched off just
-    says so; the run continues, because the next step doesn't care who merges.
+    says so, and the run asks you to merge it instead.
 11. **Waits for the bump to reach the default branch** —
     `plugin/scripts/wait_for_merge.py` fetches `origin/<default>` on an interval and reads
     the newest release heading out of that branch's `CHANGELOG.md`, through the same
     parser the phase decision uses. It waits for **the bump landing**, not for a request
-    merging, because that is what the tag needs to be true. Nine minutes per call, up to
-    three calls while the PR's checks are still running.
+    merging, because that is what the tag needs to be true. If the PR needs
+    a person — a review, a merge, a red check fixed — the run says so and asks you to come
+    back when it is merged. It then checks for itself before going on.
 12. **Tags the merged commit and pushes the tag** — the commit the wait watched arrive,
     named by SHA rather than by branch position, so another merge landing in the same few
     seconds cannot decide what gets released. That push triggers the repo's `Release`
@@ -70,7 +72,7 @@ not a target.
     from the table, and a PR titled `chore: release vX.Y.Z` went green before it merged.
     What keeps the tag safe is step 12's guard — a version that doesn't strictly increase,
     or a tag that already exists, stops the run before anything is created.
-13. **Reports** the release, or — if the wait ran out — the open PR, with the tag
+13. **Reports** the release, or — if you chose to stop — the open PR, with the tag
     explicitly not created.
 
 !!! warning "Don't let CI tag it as well — this repo tried, and removed it"
@@ -103,15 +105,17 @@ SHA that never lands.
 
 No reordering fixes that: the commit worth tagging does not exist until the PR merges. It
 used to be you who bridged that gap, by running the command a second time. Now the run
-bridges it — it asks the forge to merge the PR when its checks pass, then waits for the
-bump to appear on the default branch.
+bridges it — it asks the forge to merge the PR when its checks pass, or asks you when the
+forge can't, then waits for the bump to appear on the default branch.
 
-**The wait is bounded, and running out is an ordinary outcome.** Each call waits nine
-minutes — what fits inside one tool call — and `/release` repeats it only while the forge
-says the PR's checks are still running, at most three times. A red check, or a green PR
-nobody has merged, ends the wait immediately, because neither is something more waiting
-fixes. Then the run reports the open PR and stops with **no tag created**, and re-running
-`/release` finishes the release.
+**Polling is bounded; waiting for you is not.** While the PR's checks run, the command polls,
+for about 27 minutes at most. As soon as the PR needs a person, it stops polling, tells you
+what is missing and asks. Merge the PR whenever you like, answer, and the same run tags it.
+Your answer only prompts a fresh look at the default branch: the tag is created when the
+bump is really there, not because someone said so.
+
+If you choose to stop, or the session ends, **no tag exists** and nothing is half-done.
+Re-running `/release` after the merge finishes the release.
 
 It knows where it stands from the repo itself — you never tell it. The question is "is a
 version committed to the default branch that no tag names?", and
@@ -126,7 +130,7 @@ compared by eye:
 
 **Those two names are states of the repo, not two runs of the command.** An ordinary run
 starts in A, and its own merge is what puts the repo into B, which it then tags. A run
-that *starts* in B is one finishing a release whose wait had expired — and that verdict is
+that *starts* in B is one finishing a release an earlier session left untagged — and that verdict is
 the only state carried between runs, so the merge can happen days later, in a different
 session, and the next run still knows what to do.
 
@@ -155,8 +159,9 @@ menu again. No tag was ever mis-cut, but the second half of the release could no
 
 So `CHANGELOG.md` is the evidence instead. Step 7 prepends the new section on the release
 branch, so after the merge its newest heading names a version above every tag — and on a
-tag-derived repo the run **refuses** rather than assuming nothing is pending when it is
-missing, because there is no third source to fall back on.
+tag-derived repo the run **refuses** rather than assuming nothing is pending when the file
+has content but no version heading it can read. A missing or empty changelog is fine: a
+landed release always has its section, so nothing is pending, and step 7 creates the file.
 
 ## The one repo that can't use a PR
 
@@ -284,6 +289,6 @@ self-reference the config doesn't cover, it stops and says so. Third-party pins
 | **Source** | `plugin/skills/release/SKILL.md` |
 | **Invocation** | `/rhiza:release [version e.g. v1.4.0]  (optional; omit to pick from a table of candidates)` |
 | **Model-invocable** | no — excluded from model invocation |
-| **Allowed tools** | `Bash(git*)`, `Bash(gh*)`, `Bash(glab*)`, `Bash(uv*)`, `Bash(uvx*)`, `Bash(make*)`, `Bash(cat*)`, `Bash(grep*)`, `Read`, `Edit`, `AskUserQuestion` |
+| **Allowed tools** | `Bash(git*)`, `Bash(gh*)`, `Bash(glab*)`, `Bash(uv*)`, `Bash(uvx*)`, `Bash(make*)`, `Bash(cat*)`, `Bash(grep*)`, `Bash(touch*)`, `Read`, `Edit`, `AskUserQuestion` |
 
 <!-- generated:end -->

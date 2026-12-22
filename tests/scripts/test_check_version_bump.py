@@ -390,7 +390,7 @@ def test_a_tag_derived_repo_without_evidence_refuses_to_guess():
     summary = cvb.decide_phase("1.6.0", "v1.6.0", None, True)
     assert summary["phase"] == cvb.PHASE_AMBIGUOUS
     assert summary["exit_code"] == cvb.EXIT_AMBIGUOUS
-    assert "--changelog" in summary["phase_reason"]
+    assert "no changelog names a release" in summary["phase_reason"]
 
 
 def test_a_manifest_repo_without_evidence_is_still_phase_a():
@@ -476,6 +476,29 @@ def test_main_exits_3_when_the_phase_is_ambiguous(repo, capsys):
     rc = cvb.main(["--current", "1.6.0", "--target-dir", str(repo), "--tag-derived"])
     assert rc == cvb.EXIT_AMBIGUOUS
     assert "phase ambiguous" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", [None, "", " \n\n"])
+def test_a_tag_derived_repo_with_no_changelog_yet_can_release(repo, content):
+    """A landed release always has its section, so an absent file means nothing is pending."""
+    _tag(repo, "v1.6.0")
+    if content is not None:
+        (repo / "CHANGELOG.md").write_text(content, encoding="utf-8")
+    args = ["--current", "1.6.0", "--target-dir", str(repo), "--tag-derived"]
+    assert cvb.main([*args, "--changelog", "CHANGELOG.md"]) == cvb.EXIT_OK
+
+
+def test_a_changelog_with_no_readable_heading_is_still_ambiguous(repo):
+    """It may name a release in a style the parser misses, so it is not proof of none."""
+    _tag(repo, "v1.6.0")
+    (repo / "CHANGELOG.md").write_text("# Changes\n\nRelease 1.7.0\n", encoding="utf-8")
+    args = ["--current", "1.6.0", "--target-dir", str(repo), "--tag-derived"]
+    assert cvb.main([*args, "--changelog", "CHANGELOG.md"]) == cvb.EXIT_AMBIGUOUS
+
+
+def test_an_unreadable_changelog_is_not_a_blank_one(tmp_path):
+    """A directory stands in for any read error other than the file being absent."""
+    assert cvb._is_blank(tmp_path) is False
 
 
 def test_main_phase_json_carries_the_target(repo, capsys):

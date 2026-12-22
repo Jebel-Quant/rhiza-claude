@@ -135,10 +135,24 @@ def landed_version(target_dir: Path, branch: str, changelog: str) -> str | None:
     return newest_changelog_version(out) if code == 0 else None
 
 
-def branch_sha(target_dir: Path, branch: str) -> str:
-    """Return the commit SHA ``origin/<branch>`` points at, or '' if it won't resolve."""
-    code, out, _ = _git(target_dir, ["rev-parse", f"refs/remotes/{REMOTE}/{branch}"])
-    return out.strip() if code == 0 else ""
+def release_sha(target_dir: Path, branch: str, changelog: str, version: str) -> str:
+    """Return the commit that made *version* the newest release on ``origin/<branch>``.
+
+    Not the branch tip: other changes may have merged since, and a tag on the tip would
+    publish them under this version. So walk back through the commits that touched the
+    changelog and keep the oldest of the unbroken run that names *version*. First parents
+    only, so a merge commit is reported rather than the branch commit behind it. Returns
+    '' when no commit qualifies.
+    """
+    ref = f"refs/remotes/{REMOTE}/{branch}"
+    _, out, _ = _git(target_dir, ["rev-list", "--first-parent", ref, "--", changelog])
+    landed = ""
+    for commit in out.split():
+        code, text, _ = _git(target_dir, ["show", f"{commit}:{changelog}"])
+        if code != 0 or newest_changelog_version(text) != version:
+            break
+        landed = commit
+    return landed
 
 
 def _timeout_note(branch: str, expect: str, found: str | None, timeout: float) -> str:
@@ -189,7 +203,9 @@ def wait_for_landing(
         summary["found"] = found
         if found == expect:
             summary.update(
-                status="landed", exit_code=EXIT_LANDED, sha=branch_sha(target_dir, branch)
+                status="landed",
+                exit_code=EXIT_LANDED,
+                sha=release_sha(target_dir, branch, changelog, expect),
             )
             break
         remaining = timeout - (clock() - started)
