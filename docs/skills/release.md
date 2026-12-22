@@ -4,6 +4,11 @@ Land a release **through a pull request**, in one run: bump every version locati
 repo declares, regenerate the changelog, open a release PR, let the forge merge it once
 its checks pass, and tag the commit that actually landed.
 
+**On a repo whose CI tags releases, the run ends at the pull request.** A rhiza-managed
+GitHub repo that has synced `rhiza_tag.yml` tags and publishes the release when the PR
+merges, however long that takes. `/release` detects the file, skips steps 11 and 12 below,
+and never creates the tag itself. Everywhere else it waits for the merge and tags it.
+
 ```
 /rhiza:release [version e.g. v1.4.0]
 ```
@@ -73,8 +78,9 @@ not a target.
 13. **Reports** the release, or — if the wait ran out — the open PR, with the tag
     explicitly not created.
 
-!!! warning "Don't let CI tag it as well — this repo tried, and removed it"
-    If the repo owns its CI, a workflow on push-to-default can tag a merged release
+!!! warning "Don't add your own tagging workflow — this repo tried, and removed it"
+    `rhiza_tag.yml` is the one workflow `/release` knows about and steps aside for. With any
+    other, both would tag. If the repo owns its CI, a workflow on push-to-default can tag a merged release
     itself: when the declared version is ahead of the highest tag, tag the merged commit
     and publish. That condition is one of the two `/release` uses to read the repo's state
     — and it is blind on a tag-derived repo, where nothing is ever ahead of the tag — and
@@ -94,6 +100,8 @@ not a target.
     tag-push trigger — and that second entry point then has to be maintained too.
 
 ## Why there's a wait in the middle
+
+This applies where CI does not tag the merge. With `rhiza_tag.yml` there is no wait.
 
 The version bump is an ordinary change and goes through review like any other, which
 means the default branch is never pushed to directly and required checks actually gate
@@ -254,7 +262,7 @@ self-reference the config doesn't cover, it stops and says so. Third-party pins
 
 - **Never pushes to the default branch, and never force-tags.** It pushes two things: the
   release branch — the same thing [`/rhiza:init`](init.md) and [`/rhiza:update`](update.md)
-  do — and then the tag, onto the commit the forge merged. Before the merge, the whole
+  do — and then, unless CI does it, the tag, onto the commit the forge merged. Before the merge, the whole
   thing is undone by deleting the branch; after the tag, by deleting the tag.
 - **The wait needs no forge CLI.** It is `git fetch` against `origin` and a read of the
   merged `CHANGELOG.md`, so a repo whose `gh`/`glab` is missing or logged out still gets

@@ -1,5 +1,5 @@
 ---
-description: Release any git repo that declares its version locations (no .rhiza/ needed) in one run — choose a version from a table, bump, regenerate the changelog, open a release PR, let the forge merge it once its checks pass, then tag the merged commit.
+description: Release any git repo that declares its version locations (no .rhiza/ needed) in one run — choose a version from a table, bump, regenerate the changelog, open a release PR, let the forge merge it once its checks pass, then tag the merged commit (or leave the tag to the repo's CI).
 argument-hint: "[version e.g. v1.4.0]  (optional; omit to pick from a table of candidates)"
 allowed-tools: Bash(git*), Bash(gh*), Bash(glab*), Bash(uv*), Bash(uvx*), Bash(make*), Bash(cat*), Bash(grep*), Read, Edit, AskUserQuestion
 disable-model-invocation: true
@@ -22,6 +22,10 @@ on the default branch, and tags what landed.
 | **Prepare** | 2–9 | the version chosen, the bump and changelog committed on a pushed branch, an open release PR |
 | **Land** | 10–11 | auto-merge handed to the forge, and the bump on the default branch |
 | **Tag** | 12–13 | the merged commit tagged, the tag pushed, release CI running |
+
+**Where the repo's own CI tags a merged release, the run ends at step 10.** A rhiza-managed
+GitHub repo that has synced `rhiza_tag.yml` tags and publishes on merge, so there is
+nothing to wait for and nothing to tag. Step 1b detects it.
 
 **`phase A` and `phase B` — what step 1a's script reports — name the repo's *state*, not
 two runs of this command.** Phase A is "nothing pending"; phase B is "a bump is committed
@@ -189,6 +193,29 @@ across is what is committed to the default branch, which is exactly what the scr
 reads. Step 11 polls for the same fact from the same evidence — the changelog heading,
 through the same parser — so the wait and this check cannot disagree about whether a
 release has landed.
+
+## 1b. Does CI tag the merge?
+
+```bash
+git ls-files --error-unmatch .github/workflows/rhiza_tag.yml 2>/dev/null
+```
+A match means the repo's CI tags the merged release commit and starts the release. Hold
+that as `CI_TAGS`. It changes three things, and nothing else:
+
+- **Steps 11 and 12 are skipped.** After step 10, go to step 13. **Never create or push the
+  tag in the same run**: two things creating one tag is a race, and the loser reports a
+  failure for a release that succeeded.
+- **The release commit and the PR title must be exactly `chore: release $TARGET`**, as
+  steps 8 and 9 write them. That title, on a squash or rebase merge, is what CI recognises.
+- **Phase B means CI has not tagged the merge, so find out why first:**
+  ```bash
+  gh run list --workflow rhiza_tag.yml --limit 3
+  ```
+  A run that is queued or in progress will create the tag: report it and stop. If the run
+  failed, or none ran for the release commit, show what you found and ask
+  (`AskUserQuestion`) before finishing by hand at step 12.
+
+No match → the flow below applies unchanged, wait and tag included.
 
 ## 2. Gather the candidate versions
 
@@ -403,7 +430,8 @@ relay the note and print the compare URL.
 Body: `CURRENT` → `TARGET`, every file the bump touched, the changelog section being
 added, and — the part a reviewer cannot see from the diff — that **merging this PR does
 publish the release**: the run that opened it is waiting for the merge and will tag the
-merged commit, and if that run has ended, re-running `/rhiza:release` does the same.
+merged commit, and if that run has ended, re-running `/rhiza:release` does the same. With
+`CI_TAGS`, say instead that merging makes CI tag and publish the release.
 Keep the PR URL; steps 11 and 13 report it.
 
 > **A repo that pins its own tag cannot use this flow, and it is the one exception.**
@@ -460,6 +488,9 @@ merging by hand arrives at step 12 by the same road. Two things not to do: don't
 for `--admin` (it merges past the checks that are this flow's actual gate), and don't
 merge the PR yourself with a hand-written `gh`/`glab` call, because then nothing reviewed
 the release but the version table.
+
+**With `CI_TAGS`, stop here and go to step 13**, whatever this step's exit code was. The
+merge is all that is left, and CI does the rest however long it takes.
 
 ## 11. Wait for the bump to land on the default branch
 
@@ -636,6 +667,13 @@ Pushing it triggers release CI.
 > and it is unchanged.
 
 ## 13. Report
+
+**With `CI_TAGS`**, the run ends with an open or just-merged PR, not a published release, so
+say that. Give `CURRENT` → `TARGET`, the files the bump touched, the changelog section and
+the PR URL. Then state what is left: whether the PR merges itself once its checks pass or
+needs someone to approve or merge it, and that merging it tags and publishes the release
+with no second run. If the repo's `release` environment has required reviewers, publishing
+also waits for their approval.
 
 **On a completed release**, concisely: `CURRENT` → `TARGET`, with confirmation that it
 strictly increases past every prior release; every file the bump touched (manifests,
