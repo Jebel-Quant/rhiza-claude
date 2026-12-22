@@ -47,7 +47,8 @@ not a target.
 6. **Bumps every declared location** — `bump-my-version bump --new-version`, then shows
    `git diff --stat`.
 7. **Prepends a `CHANGELOG.md` section** for the unreleased commits, labelled with the
-   new tag, then checks the diff touches nothing else. See below for why it prepends.
+   new tag, then checks the diff touches nothing else. See below for why it prepends. A
+   repo with no changelog gets one, starting with this release.
 8. **Commits the bump on a release branch** — `chore: release vX.Y.Z`, on a branch from
    [pr-base](../internals/pr-base.md), pushed. **No tag yet.**
 9. **Opens the release PR.**
@@ -158,8 +159,9 @@ menu again. No tag was ever mis-cut, but the second half of the release could no
 
 So `CHANGELOG.md` is the evidence instead. Step 7 prepends the new section on the release
 branch, so after the merge its newest heading names a version above every tag — and on a
-tag-derived repo the run **refuses** rather than assuming nothing is pending when it is
-missing, because there is no third source to fall back on.
+tag-derived repo the run **refuses** rather than assuming nothing is pending when the file
+has content but no version heading it can read. A missing or empty changelog is fine: a
+landed release always has its section, so nothing is pending, and step 7 creates the file.
 
 ## The one repo that can't use a PR
 
@@ -287,6 +289,6 @@ self-reference the config doesn't cover, it stops and says so. Third-party pins
 | **Source** | `plugin/skills/release/SKILL.md` |
 | **Invocation** | `/rhiza:release [version e.g. v1.4.0]  (optional; omit to pick from a table of candidates)` |
 | **Model-invocable** | no — excluded from model invocation |
-| **Allowed tools** | `Bash(git*)`, `Bash(gh*)`, `Bash(glab*)`, `Bash(uv*)`, `Bash(uvx*)`, `Bash(make*)`, `Bash(cat*)`, `Bash(grep*)`, `Read`, `Edit`, `AskUserQuestion` |
+| **Allowed tools** | `Bash(git*)`, `Bash(gh*)`, `Bash(glab*)`, `Bash(uv*)`, `Bash(uvx*)`, `Bash(make*)`, `Bash(cat*)`, `Bash(grep*)`, `Bash(touch*)`, `Read`, `Edit`, `AskUserQuestion` |
 
 <!-- generated:end -->

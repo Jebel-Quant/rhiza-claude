@@ -182,6 +182,7 @@ def decide_phase(
     highest: str | None,
     pending: str | None,
     tag_derived: bool,
+    changelog_blank: bool = False,
 ) -> dict[str, Any]:
     """Decide which release phase the repo is in; return phase, target and reason.
 
@@ -207,7 +208,14 @@ def decide_phase(
     >>> decide_phase("1.6.0", "v1.6.0", "1.6.0", True)["phase"]
     'A'
     >>> print(decide_phase("1.6.0", "v1.6.0", None, True)["phase_reason"])
-    version is tag-derived, so current can never exceed the highest tag — pass --changelog
+    version is tag-derived and no changelog names a release, so a merged bump would be invisible
+
+    A changelog that is missing or empty *is* evidence, unlike one nobody looked at or
+    one with no heading this can parse: a landed release always carries its section, so
+    a repo that has never kept a changelog has nothing pending:
+
+    >>> decide_phase("1.6.0", "v1.6.0", None, True, changelog_blank=True)["phase"]
+    'A'
 
     A pending version that disagrees with a declared one leaves two candidate targets
     and no way to choose, so it stops instead of picking:
@@ -248,12 +256,12 @@ def decide_phase(
     if landed:
         target = f"v{landed.pop()}"
         return _phase(PHASE_B, target, f"{target} is committed but untagged (highest {tag})")
-    if tag_derived and highest is not None and pending is None:
+    if tag_derived and highest is not None and pending is None and not changelog_blank:
         return _phase(
             PHASE_AMBIGUOUS,
             None,
-            "version is tag-derived, so current can never exceed the highest tag "
-            "— pass --changelog",
+            "version is tag-derived and no changelog names a release, so a merged bump "
+            "would be invisible",
         )
     return _phase(PHASE_A, None, f"the declared version {current} is released as {tag}")
 
@@ -351,6 +359,19 @@ def check(target_dir: Path, target: str, current: str) -> dict[str, Any]:
     return summary
 
 
+def _is_blank(changelog: Path) -> bool:
+    """Return whether *changelog* is missing or holds nothing but whitespace.
+
+    A file that exists but cannot be read is not blank: it may well name a release.
+    """
+    try:
+        return not changelog.read_bytes().strip()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
 def _suggestions_only(
     current: str,
     target_dir: Path,
@@ -368,7 +389,8 @@ def _suggestions_only(
     highest = tags[0] if tags else None
     pending = read_changelog_version(changelog) if changelog is not None else None
     floor = compute_floor(current, tags)
-    phase = decide_phase(current, highest, pending, tag_derived)
+    blank = changelog is not None and _is_blank(changelog)
+    phase = decide_phase(current, highest, pending, tag_derived, changelog_blank=blank)
     return {
         "target": None,
         "current": current,

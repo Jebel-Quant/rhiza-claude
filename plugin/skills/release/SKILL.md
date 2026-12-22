@@ -1,7 +1,7 @@
 ---
 description: Release any git repo that declares its version locations (no .rhiza/ needed) in one run — choose a version from a table, bump, regenerate the changelog, open a release PR, let the forge merge it once its checks pass or wait for you to merge it, then tag the merged commit.
 argument-hint: "[version e.g. v1.4.0]  (optional; omit to pick from a table of candidates)"
-allowed-tools: Bash(git*), Bash(gh*), Bash(glab*), Bash(uv*), Bash(uvx*), Bash(make*), Bash(cat*), Bash(grep*), Read, Edit, AskUserQuestion
+allowed-tools: Bash(git*), Bash(gh*), Bash(glab*), Bash(uv*), Bash(uvx*), Bash(make*), Bash(cat*), Bash(grep*), Bash(touch*), Read, Edit, AskUserQuestion
 disable-model-invocation: true
 ---
 
@@ -171,8 +171,8 @@ It prints a `phase` line, and in phase B a `target`. Take both as given:
 - **exit 3, `phase ambiguous`** — the repo's state fits neither. **Stop and report the
   reason line**, which names the disagreement: a version below its own newest tag (a
   reverted bump, or a tag cut ahead of the config), two sources naming different pending
-  versions (the PR was edited before merging), or a tag-derived repo with no changelog to
-  read. Something rewrote history, and guessing is not this command's job.
+  versions (the PR was edited before merging), or a tag-derived repo whose changelog has
+  content but no version heading the script can read. Guessing is not this command's job.
 
 **Why the script is given the changelog, and why it is not optional.** The phase is
 "is there a version committed to the default branch that no tag names?", and for most
@@ -189,8 +189,10 @@ The tag was never mis-cut, but the second half of the release could not be run a
 
 So `CHANGELOG.md` is the evidence instead: step 7 prepends the new section on the release
 branch, so after the merge the newest heading names a version above every tag, and
-`--tag-derived` makes the script **refuse** rather than answer "A" when that file is
-missing. There is no third source to fall back on — pick the tag by hand at that point.
+`--tag-derived` makes the script **refuse** rather than answer "A" when that file has
+content but no version heading it recognises. A **missing or empty** changelog is phase A:
+a release this flow landed always carries its section, so there is none pending. Step 7
+creates the file.
 
 **This is what makes the flow resumable, and it is why stopping early costs nothing.**
 The merge may happen days later, in a different session; the only state that carries
@@ -337,6 +339,20 @@ Then **show `git diff --stat`** so the user sees exactly which files moved.
 
 ## 7. Add the new section to the changelog
 
+**If there is no `CHANGELOG.md`, create an empty one first**, and tell the user the release
+PR will add it, starting with this version. If the repo keeps its notes under another name
+(`CHANGES.md`, `HISTORY.md`), mention that file too, so a second one is no surprise:
+
+```bash
+touch CHANGELOG.md
+git check-ignore CHANGELOG.md
+```
+git-cliff's `--prepend` fails on a missing file, and steps 11 and 12 read this one to find
+the release, so it can't be skipped. Leave it **empty**: git-cliff writes the title from the
+repo's `cliff.toml`, and one added by hand ends up below the releases or duplicated. If
+`git check-ignore` prints the path, **stop and say so** — an ignored changelog would never
+reach the PR.
+
 **Prepend; never regenerate.** This is step 5's preview command with `--prepend`, so
 what you showed the user is exactly what lands:
 
@@ -361,7 +377,10 @@ formality — it's how you catch the two ways this step goes wrong:
   this: `## [0.7.0]` vanished and its two commits moved into `0.7.1`.
 - **`--prepend` is not idempotent.** Running it twice inserts the section twice. If you
   need to redo the step, `git checkout CHANGELOG.md` first — the tree was clean at step
-  1, so that reset is safe and loses nothing.
+  1, so that reset is safe and loses nothing. If this step created the file, delete
+  that new file and start the step again.
+
+A file this step created is untracked, so `git diff` shows nothing: read the file instead.
 
 If the diff shows anything beyond the new section, **stop and report** rather than
 committing it.
