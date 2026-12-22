@@ -274,9 +274,12 @@ jobs:
       # do. The Makefile is the single definition of how the suite runs, and duplicating
       # its command line is exactly the drift that cost this repo a silently unmeasured
       # code path once already (see the `Run tests with coverage gate` step below).
+      #
+      # The version is pinned, and `--require-checksums` refuses any file the package
+      # downloads without one. Dependabot has no choco ecosystem, so bump this by hand.
       - name: Install GNU make (Windows)
         if: runner.os == 'Windows'
-        run: choco install make --no-progress --yes
+        run: choco install make --version=4.4.1 --require-checksums --no-progress --yes
 
       # On Windows, hand make the uvx that setup-uv installed, in a form native make can
       # stat. The Makefile's own `command -v uvx` finds it, but as the MSYS path

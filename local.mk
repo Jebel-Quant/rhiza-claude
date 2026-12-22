@@ -66,10 +66,9 @@ install:  ## Install the rhiza plugin via the Claude Code CLI
 # rhiza-count: workflows
 # git (bandit) and the eight workflows holding write permissions (zizmor).
 #
-# zizmor fails the build at medium and above, not on everything it prints. The two it
-# reports here are advisory and both are deliberate: `npm install -g` in plugin.yml is
-# the job installing the very CLI it exists to test, and `ncipollo/release-action` is a
-# pinned third-party action zizmor would rather see as a `gh release` script step. Low
+# zizmor fails the build at medium and above, not on everything it prints. The one it
+# reports here is advisory and deliberate: `ncipollo/release-action` is a pinned
+# third-party action zizmor would rather see as a `gh release` script step. Low
 # findings still print, so a new one is visible without turning an unrelated PR red.
 audit: $(UVX)  ## Security-audit the bundled scripts (bandit) and the workflows (zizmor)
 	uvx bandit -q -r plugin/scripts

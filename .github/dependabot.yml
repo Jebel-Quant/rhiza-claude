@@ -15,6 +15,20 @@ updates:
     labels:
       - dependencies
 
+  # Keep the Claude Code CLI that plugin.yml's smoke test installs up to date. It is
+  # pinned by the lockfile beside it; nothing here ships with the plugin.
+  - package-ecosystem: npm
+    directory: /.github/claude-cli
+    schedule:
+      interval: weekly
+    groups:
+      claude-cli:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+
   # Keep the dev-toolchain pins up to date: requirements-dev.in is the input and
   # requirements-dev.txt the closure `make constraints` compiles from it. These are the tools
   # `uvx` runs — prek, mypy, pytest, bandit, zizmor and the rest — not runtime
