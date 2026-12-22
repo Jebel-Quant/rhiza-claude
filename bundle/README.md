@@ -35,7 +35,7 @@ script is stdlib-only Python.
 | `rhiza-init` | Make the current folder a rhiza-managed repo — write the .rhiza/template.yml pointer, add a skeleton and license, open a PR. |
 | `rhiza-maffay` | Print one bonmot from a random Peter Maffay song — a pick-me-up for a long refactor. |
 | `rhiza-quality` | Run the Rhiza code-quality gates and score this repo, then optionally file findings as issues. |
-| `rhiza-release` | Release any git repo that declares its version locations (no .rhiza/ needed) in one run — choose a version from a table, bump, regenerate the changelog, open a release PR, let the forge merge it once its checks pass, then tag the merged commit (or leave the tag to the repo's CI). |
+| `rhiza-release` | Release any git repo that declares its version locations (no .rhiza/ needed) in one run — choose a version from a table, bump, regenerate the changelog, open a release PR, let the forge merge it once its checks pass or wait for you to merge it, then tag the merged commit. |
 | `rhiza-remote` | Check what CI on the origin says about this repo's open pull/merge requests, then diagnose and fix the red ones on their own branches. |
 | `rhiza-status` | Report this repo's rhiza state — whether the config is valid, and what was actually synced. |
 | `rhiza-update` | Sync this rhiza-managed repo to the latest (or a given) template release and open a PR containing only template-owned files. |

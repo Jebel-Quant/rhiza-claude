@@ -37,6 +37,13 @@ def _git(repo: Path, *args: str) -> None:
     assert result.returncode == 0, f"git {' '.join(args)}:\n{result.stderr}"
 
 
+def _sha(repo: Path, ref: str = "HEAD") -> str:
+    """Resolve *ref* to a commit SHA."""
+    return subprocess.run(
+        ["git", "rev-parse", ref], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
 def _init(repo: Path) -> None:
     """Initialise *repo* on `main` with an identity, so commits are possible."""
     repo.mkdir(parents=True, exist_ok=True)
@@ -98,7 +105,7 @@ class _Clock:
 def test_fetch_populates_the_remote_tracking_ref(local):
     """The explicit refspec is what makes `origin/main` readable by name afterwards."""
     assert wfm.fetch_branch(local, "main") == ""
-    assert wfm.branch_sha(local, "main") != ""
+    assert _sha(local, "refs/remotes/origin/main")
 
 
 def test_fetch_reports_a_missing_remote_rather_than_hanging(tmp_path):
@@ -141,10 +148,33 @@ def test_a_changelog_with_no_release_heading_is_not_landed(local, upstream):
 
 def test_the_sha_of_an_unknown_branch_is_empty(local):
     """Nothing invents a SHA — an unresolvable ref answers with no SHA at all."""
-    assert wfm.branch_sha(local, "nope") == ""
+    assert wfm.release_sha(local, "nope", "CHANGELOG.md", "1.3.0") == ""
 
 
 # --- the wait itself ----------------------------------------------------------
+
+
+def test_the_reported_commit_is_the_release_not_the_branch_tip(local, upstream):
+    """Changes merged after the release must not be published under its version."""
+    _release(upstream, "1.4.0")
+    released = _sha(upstream)
+    (upstream / "later.txt").write_text("merged afterwards\n", encoding="utf-8")
+    _git(upstream, "add", "-A")
+    _git(upstream, "commit", "-qm", "feat: something else")
+    with (upstream / "CHANGELOG.md").open("a", encoding="utf-8") as handle:
+        handle.write("- a typo fixed after the release\n")
+    _git(upstream, "commit", "-qam", "docs: fix a changelog typo")
+
+    summary = wfm.wait_for_landing(local, branch="main", expect="1.4.0", timeout=0)
+
+    assert summary["sha"] == released
+    assert summary["sha"] != _sha(upstream)
+
+
+def test_a_first_release_is_found_at_the_root_commit(local, upstream):
+    """With no earlier version to stop at, the walk ends at the oldest changelog commit."""
+    wfm.fetch_branch(local, "main")
+    assert wfm.release_sha(local, "main", "CHANGELOG.md", "1.3.0") == _sha(upstream)
 
 
 def test_a_release_already_on_the_branch_lands_on_the_first_poll(local, upstream):
@@ -158,7 +188,7 @@ def test_a_release_already_on_the_branch_lands_on_the_first_poll(local, upstream
     assert summary["exit_code"] == wfm.EXIT_LANDED
     assert summary["polls"] == 1
     assert clock.slept == []
-    assert summary["sha"] == wfm.branch_sha(local, "main")
+    assert summary["sha"] == _sha(local, "refs/remotes/origin/main")
 
 
 def test_it_notices_the_merge_on_a_later_poll(local, upstream):
@@ -346,7 +376,7 @@ def test_the_cli_emits_json_for_a_landed_release(local, upstream, capsys):
     assert code == wfm.EXIT_LANDED
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "landed"
-    assert payload["sha"] == wfm.branch_sha(local, "main")
+    assert payload["sha"] == _sha(local, "refs/remotes/origin/main")
 
 
 def test_the_cli_returns_the_timeout_code_without_waiting(local, capsys):

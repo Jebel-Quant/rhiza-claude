@@ -290,7 +290,7 @@ These are the AI-driven workflow commands. Each has its own page.
 | [`/rhiza:update`](skills/update.md) | Sync to the latest template release and open a PR with **only** template-owned files. |
 | [`/rhiza:quality`](skills/quality.md) | Run the code-quality gate and score the repo 1–10 across eight categories. |
 | [`/rhiza:docs`](skills/docs.md) | Create or refresh `README.md`, `CLAUDE.md`, and `mkdocs.yml`. |
-| [`/rhiza:release`](skills/release.md) | Release by PR in one run: pick the next version from a table, bump, changelog, open the PR, let it auto-merge, then tag the merged commit (or leave the tag to the repo's CI). |
+| [`/rhiza:release`](skills/release.md) | Release by PR in one run: pick the next version from a table, bump, changelog, open the PR, let it auto-merge or wait for you to merge it, then tag the merged commit. |
 | [`/rhiza:remote`](skills/remote.md) | Read what CI on the origin said about the open requests, then diagnose and fix the red ones on their own branches. |
 | [`/rhiza:history`](skills/history.md) | Read open requests and issues together: what is obsolete and why, the merge order, trivial issues, and what is next. Closes nothing. |
 

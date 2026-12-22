@@ -2,12 +2,7 @@
 
 Land a release **through a pull request**, in one run: bump every version location the
 repo declares, regenerate the changelog, open a release PR, let the forge merge it once
-its checks pass, and tag the commit that actually landed.
-
-**On a repo whose CI tags releases, the run ends at the pull request.** A rhiza-managed
-GitHub repo that has synced `rhiza_tag.yml` tags and publishes the release when the PR
-merges, however long that takes. `/release` detects the file, skips steps 11 and 12 below,
-and never creates the tag itself. Everywhere else it waits for the merge and tags it.
+its checks pass or wait for you to merge it, and tag the commit that actually landed.
 
 ```
 /rhiza:release [version e.g. v1.4.0]
@@ -59,13 +54,14 @@ not a target.
 10. **Hands the merge to the forge** — `gh pr merge --squash --auto`, or
     `glab mr merge --squash --auto-merge --yes`, through
     `plugin/scripts/platform_cli.py pr-merge`. A repo with auto-merge switched off just
-    says so; the run continues, because the next step doesn't care who merges.
+    says so, and the run asks you to merge it instead.
 11. **Waits for the bump to reach the default branch** —
     `plugin/scripts/wait_for_merge.py` fetches `origin/<default>` on an interval and reads
     the newest release heading out of that branch's `CHANGELOG.md`, through the same
     parser the phase decision uses. It waits for **the bump landing**, not for a request
-    merging, because that is what the tag needs to be true. Nine minutes per call, up to
-    three calls while the PR's checks are still running.
+    merging, because that is what the tag needs to be true. If the PR needs
+    a person — a review, a merge, a red check fixed — the run says so and asks you to come
+    back when it is merged. It then checks for itself before going on.
 12. **Tags the merged commit and pushes the tag** — the commit the wait watched arrive,
     named by SHA rather than by branch position, so another merge landing in the same few
     seconds cannot decide what gets released. That push triggers the repo's `Release`
@@ -75,12 +71,11 @@ not a target.
     from the table, and a PR titled `chore: release vX.Y.Z` went green before it merged.
     What keeps the tag safe is step 12's guard — a version that doesn't strictly increase,
     or a tag that already exists, stops the run before anything is created.
-13. **Reports** the release, or — if the wait ran out — the open PR, with the tag
+13. **Reports** the release, or — if you chose to stop — the open PR, with the tag
     explicitly not created.
 
-!!! warning "Don't add your own tagging workflow — this repo tried, and removed it"
-    `rhiza_tag.yml` is the one workflow `/release` knows about and steps aside for. With any
-    other, both would tag. If the repo owns its CI, a workflow on push-to-default can tag a merged release
+!!! warning "Don't let CI tag it as well — this repo tried, and removed it"
+    If the repo owns its CI, a workflow on push-to-default can tag a merged release
     itself: when the declared version is ahead of the highest tag, tag the merged commit
     and publish. That condition is one of the two `/release` uses to read the repo's state
     — and it is blind on a tag-derived repo, where nothing is ever ahead of the tag — and
@@ -101,8 +96,6 @@ not a target.
 
 ## Why there's a wait in the middle
 
-This applies where CI does not tag the merge. With `rhiza_tag.yml` there is no wait.
-
 The version bump is an ordinary change and goes through review like any other, which
 means the default branch is never pushed to directly and required checks actually gate
 the release. But a tag has to name a commit **on** the default branch, and a squash-merge
@@ -111,15 +104,17 @@ SHA that never lands.
 
 No reordering fixes that: the commit worth tagging does not exist until the PR merges. It
 used to be you who bridged that gap, by running the command a second time. Now the run
-bridges it — it asks the forge to merge the PR when its checks pass, then waits for the
-bump to appear on the default branch.
+bridges it — it asks the forge to merge the PR when its checks pass, or asks you when the
+forge can't, then waits for the bump to appear on the default branch.
 
-**The wait is bounded, and running out is an ordinary outcome.** Each call waits nine
-minutes — what fits inside one tool call — and `/release` repeats it only while the forge
-says the PR's checks are still running, at most three times. A red check, or a green PR
-nobody has merged, ends the wait immediately, because neither is something more waiting
-fixes. Then the run reports the open PR and stops with **no tag created**, and re-running
-`/release` finishes the release.
+**Polling is bounded; waiting for you is not.** While the PR's checks run, the command polls,
+for about 27 minutes at most. As soon as the PR needs a person, it stops polling, tells you
+what is missing and asks. Merge the PR whenever you like, answer, and the same run tags it.
+Your answer only prompts a fresh look at the default branch: the tag is created when the
+bump is really there, not because someone said so.
+
+If you choose to stop, or the session ends, **no tag exists** and nothing is half-done.
+Re-running `/release` after the merge finishes the release.
 
 It knows where it stands from the repo itself — you never tell it. The question is "is a
 version committed to the default branch that no tag names?", and
@@ -134,7 +129,7 @@ compared by eye:
 
 **Those two names are states of the repo, not two runs of the command.** An ordinary run
 starts in A, and its own merge is what puts the repo into B, which it then tags. A run
-that *starts* in B is one finishing a release whose wait had expired — and that verdict is
+that *starts* in B is one finishing a release an earlier session left untagged — and that verdict is
 the only state carried between runs, so the merge can happen days later, in a different
 session, and the next run still knows what to do.
 
@@ -262,7 +257,7 @@ self-reference the config doesn't cover, it stops and says so. Third-party pins
 
 - **Never pushes to the default branch, and never force-tags.** It pushes two things: the
   release branch — the same thing [`/rhiza:init`](init.md) and [`/rhiza:update`](update.md)
-  do — and then, unless CI does it, the tag, onto the commit the forge merged. Before the merge, the whole
+  do — and then the tag, onto the commit the forge merged. Before the merge, the whole
   thing is undone by deleting the branch; after the tag, by deleting the tag.
 - **The wait needs no forge CLI.** It is `git fetch` against `origin` and a read of the
   merged `CHANGELOG.md`, so a repo whose `gh`/`glab` is missing or logged out still gets
