@@ -31,3 +31,6 @@ docs/paper/
 # has none, so the binaries are a local convenience, never committed. `local.mk` beside
 # it *is* tracked — that is where this repo's own targets live.
 bin/
+
+# The Claude Code CLI that plugin.yml installs from .github/claude-cli's lockfile
+node_modules/

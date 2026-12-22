@@ -20,7 +20,7 @@ concurrency:
 jobs:
   install-smoke:
     name: install smoke test
-    # CI budget: ≤15 min. Dominated by `npm install -g @anthropic-ai/claude-code`;
+    # CI budget: ≤15 min. Dominated by installing `@anthropic-ai/claude-code` from npm;
     # the assertions afterwards are local config reads.
     timeout-minutes: 15
     runs-on: ubuntu-latest
@@ -43,8 +43,13 @@ jobs:
         with:
           node-version: '22'
 
+      # `npm ci` against a committed lockfile, so every tarball is checked against a hash.
+      # Dependabot bumps the pin weekly: a CLI release that breaks the plugin turns that
+      # PR red, rather than an unrelated one.
       - name: Install the Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code
+        run: |
+          npm ci --prefix .github/claude-cli
+          echo "$GITHUB_WORKSPACE/.github/claude-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       # Two manifests, two validations, and both are needed. `validate .` reads the
       # *marketplace* manifest at the repo root; `validate ./plugin` reads the plugin's own.
