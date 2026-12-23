@@ -7,7 +7,7 @@ Set a rhiza-managed Python project's standard interpreter version.
     you invoke. The [skeleton](skeleton.md) procedure reads and follows it at its
     step 6, which is itself reached from [`/rhiza:init`](../skills/init.md).
 
-**Supported: 3.11, 3.12, 3.13, 3.14.** Python 3.9 and 3.10 are **not** supported —
+**Supported: 3.11, 3.12, 3.13, 3.14, 3.15.** Python 3.9 and 3.10 are **not** supported —
 the script rejects them.
 
 `requires-python` is the upstream fact: `.python-version` is pinned from it, and
@@ -46,7 +46,7 @@ metadata step has no business doing; with it, `uv` refuses a pin that contradict
 - Works without the `rhiza` CLI installed.
 - **Idempotent** — re-running with the same version changes nothing.
 - `uv python pin` warns but still succeeds on a nonsense version, so it isn't the
-  validation layer — the bundled script is, and it rejects anything outside 3.11–3.14.
+  validation layer — the bundled script is, and it rejects anything outside 3.11–3.15.
 - Out of scope: CI version matrices and other version references elsewhere in the
   repo. Check those separately when you drop or add a version.
 
