@@ -26,7 +26,7 @@
 The `pyproject.toml` editing — pinning `requires-python` and rewriting the Python
 version classifiers to the supported range while preserving other classifiers —
 lives in that deterministic, stdlib-only script. **The supported floor is Python
-3.11; 3.9 and 3.10 are not supported.**
+3.12; 3.9, 3.10 and 3.11 are not supported.**
 
 `requires-python` is the **upstream** fact here: `.python-version` is pinned from it
 (step 3) and `ruff` derives its `target-version` from it (step 4). Set it first and
@@ -35,9 +35,8 @@ the rest follows.
 ## 1. Settle the target version
 - If the caller passed a version (e.g. `$PYTHON_VERSION` from the skeleton step), use
   it (hold as `PYTHON_VERSION`).
-- Otherwise ask with `AskUserQuestion`, offering **3.11**, **3.12**, **3.13**, and
-  **3.14** — the tool takes at most four options, so say in the question that **3.15**
-  is also supported and can be typed under "Other". Do **not** offer 3.9 or 3.10 —
+- Otherwise ask with `AskUserQuestion`, offering **3.12**, **3.13**, **3.14**, and
+  **3.15**. Do **not** offer 3.9, 3.10 or 3.11 —
   they're unsupported, and the script rejects them.
 
 ## 2. Retarget pyproject.toml
@@ -71,7 +70,7 @@ writing `$PYTHON_VERSION` as a single line is an acceptable fallback — say tha
 fell back.
 
 Note `uv` will *warn but still succeed* on a nonsense version, so it is not the
-validation layer; step 1 and the script are (both reject anything outside 3.11–3.15).
+validation layer; step 1 and the script are (both reject anything outside 3.12–3.15).
 
 ## 4. Check ruff's `target-version` — report, don't fix
 `ruff` normally **infers** its `target-version` from `requires-python`, so step 2 is

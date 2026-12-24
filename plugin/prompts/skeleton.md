@@ -38,9 +38,8 @@ The project name is `NAME` — whatever `/init` settled, else `basename "$PWD"`.
   (`AskUserQuestion`); default `REPO` to `NAME`. These become the
   `[project.urls]` Homepage and Repository.
 - **Python version** — only needed when there's no `pyproject.toml` yet (it pins
-  `uv init --python`). Ask (`AskUserQuestion`) offering **3.11**, **3.12**, **3.13**,
-  **3.14**, and say that **3.15** can be typed under "Other" (the tool takes at most
-  four options) — the floor is 3.11, never offer 3.9/3.10. Hold as `PYTHON_VERSION`. When
+  `uv init --python`). Ask (`AskUserQuestion`) offering **3.12**, **3.13**, **3.14**,
+  and **3.15** — the floor is 3.12, never offer anything older. Hold as `PYTHON_VERSION`. When
   a `pyproject.toml` already exists, read its `requires-python` instead of asking.
 - **Description** — a sentence or two on what the project does, for
   `[project].description`. Ask; there's **no safe default** and the template's gate

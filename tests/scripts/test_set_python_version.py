@@ -1,7 +1,7 @@
 """Tests for the Python-version engine (`scripts/set_python_version.py`).
 
-Behind `/rhiza:python-version`. Enforces the supported floor: only 3.11–3.15 are
-valid; 3.9/3.10 (and a bare `:: 3`) are rejected or scrubbed.
+Behind `/rhiza:python-version`. Enforces the supported floor: only 3.12–3.15 are
+valid; 3.9–3.11 (and a bare `:: 3`) are rejected or scrubbed.
 """
 
 from __future__ import annotations
@@ -49,10 +49,10 @@ def test_classifiers_list_from_version_upward_never_bare_3():
         "Programming Language :: Python :: 3.14",
         "Programming Language :: Python :: 3.15",
     ]
-    assert "Programming Language :: Python :: 3" not in sp.python_version_classifiers("3.11")
+    assert "Programming Language :: Python :: 3" not in sp.python_version_classifiers("3.12")
 
 
-@pytest.mark.parametrize("bad", ["3.9", "3.10", "3", "4.0"])
+@pytest.mark.parametrize("bad", ["3.9", "3.10", "3.11", "3", "4.0"])
 def test_classifiers_reject_unsupported(bad):
     with pytest.raises(ValueError):
         sp.python_version_classifiers(bad)

@@ -25,7 +25,7 @@ The steps below are the Python path; see [Rust and Go](#rust-and-go).
 1. **Settles the inputs** — runs [install-uv](install-uv.md) first, derives
    owner/repo from the `origin` remote when there is one, and asks for the
    **description** (the gate requires a non-empty one) and, on a fresh repo, the
-   **Python version** (3.11–3.15).
+   **Python version** (3.12–3.15).
 2. **Runs `uv init --lib`** — only when there's no `pyproject.toml` yet. It writes
    `pyproject.toml`, `src/<pkg>/__init__.py` (+ `py.typed`), `README.md`,
    `.gitignore`, and `.python-version`, and initialises a git repo if needed. An
