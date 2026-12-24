@@ -1,6 +1,6 @@
 """Tests for the Python-version engine (`scripts/set_python_version.py`).
 
-Behind `/rhiza:python-version`. Enforces the supported floor: only 3.11–3.14 are
+Behind `/rhiza:python-version`. Enforces the supported floor: only 3.11–3.15 are
 valid; 3.9/3.10 (and a bare `:: 3`) are rejected or scrubbed.
 """
 
@@ -47,6 +47,7 @@ def test_classifiers_list_from_version_upward_never_bare_3():
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
     ]
     assert "Programming Language :: Python :: 3" not in sp.python_version_classifiers("3.11")
 
@@ -77,7 +78,7 @@ def test_apply_retargets_and_scrubs_stale(tmp_path):
     assert "Python :: 3.11" not in out
     # supported range added, non-Python classifier preserved
     assert "Python :: 3.13" in out
-    assert "Python :: 3.14" in out
+    assert "Python :: 3.15" in out
     assert "Typing :: Typed" in out
     assert "classifiers" in changes
 

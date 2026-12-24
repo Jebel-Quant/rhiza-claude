@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _rhiza_toml import rejoin, require_table, value_end  # noqa: E402
 
 # Python minor versions we standardise on (oldest → newest).
-KNOWN_PY_VERSIONS = ("3.11", "3.12", "3.13", "3.14")
+KNOWN_PY_VERSIONS = ("3.11", "3.12", "3.13", "3.14", "3.15")
 _PY_CLASSIFIER = re.compile(r"^Programming Language :: Python :: 3(\.\d+)?$")
 
 

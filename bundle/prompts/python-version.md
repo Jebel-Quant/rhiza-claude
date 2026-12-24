@@ -36,8 +36,9 @@ the rest follows.
 - If the caller passed a version (e.g. `$PYTHON_VERSION` from the skeleton step), use
   it (hold as `PYTHON_VERSION`).
 - Otherwise ask with `AskUserQuestion`, offering **3.11**, **3.12**, **3.13**, and
-  **3.14** only. Do **not** offer 3.9 or 3.10 — they're unsupported, and the script
-  rejects them.
+  **3.14** — the tool takes at most four options, so say in the question that **3.15**
+  is also supported and can be typed under "Other". Do **not** offer 3.9 or 3.10 —
+  they're unsupported, and the script rejects them.
 
 ## 2. Retarget pyproject.toml
 Invoke the bundled script with the plugin-root path (`${RHIZA_ROOT}/plugin`
@@ -70,7 +71,7 @@ writing `$PYTHON_VERSION` as a single line is an acceptable fallback — say tha
 fell back.
 
 Note `uv` will *warn but still succeed* on a nonsense version, so it is not the
-validation layer; step 1 and the script are (both reject anything outside 3.11–3.14).
+validation layer; step 1 and the script are (both reject anything outside 3.11–3.15).
 
 ## 4. Check ruff's `target-version` — report, don't fix
 `ruff` normally **infers** its `target-version` from `requires-python`, so step 2 is

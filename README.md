@@ -355,7 +355,7 @@ stdlib-only script.
   a managed repo being marked down for its own template.
 - **python-version** (`plugin/prompts/python-version.md` → `plugin/scripts/set_python_version.py`)
   — pin `requires-python` and rewrite the `Programming Language :: Python :: X.Y`
-  classifiers to the supported range (3.11–3.14; never a bare `:: 3`), and sync
+  classifiers to the supported range (3.11–3.15; never a bare `:: 3`), and sync
   `.python-version`.
 
 ### Repo utilities
