@@ -26,7 +26,9 @@ pinned template release, then get scored on the result.
 **Two repos, one boundary.** The template owns CI, the `Makefile` and the docs base;
 your repo owns source, tests, `pyproject.toml` and README prose. A sync
 writes **only template-owned paths** — the ones the last sync recorded — so your code
-can't be swept in. There is no blanket `git add --all` in the flow.
+can't be swept in. There is no blanket `git add --all` in the flow. The one exception
+is named: `/rhiza:update` raises a pytest bound below 9.0 in `pyproject.toml`, in its own
+commit.
 
 **"rhiza-managed" is two files**, answering different questions: `.rhiza/template.yml`
 is a *pointer* (which template, which pinned ref — what we'd sync *from*), and
@@ -236,7 +238,8 @@ Here is what each one depends on instead of `.rhiza/`:
   bump the `ref` in `.rhiza/template.yml`, run the bundled sync, resolve conflicts by
   taking the upstream side, and open a PR containing **only template-owned files** —
   the paths `.rhiza/template.lock` records, never a blanket `git add --all`, so your
-  own source is never swept in. The template repo is read from `template.yml`, so a
+  own source is never swept in. A separate commit raises pytest's lower bound to 9.0
+  when `pyproject.toml` asks for less. The template repo is read from `template.yml`, so a
   fork works too. Runs no gates and files no issues: use
   `/rhiza:quality` for a scorecard.
 - **`/rhiza:quality`** — run the rhiza code-quality gate (lint, types, docs,

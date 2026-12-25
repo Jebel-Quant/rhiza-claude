@@ -230,7 +230,7 @@ command ever names. Six families, plus the sync core:
 
 | Prefix | Owns |
 | --- | --- |
-| `_rhiza_*` | the sync core, and anything shared across unrelated commands — `_rhiza_toml` (add a TOML key, reformat nothing) serves the skeleton, `set_license` **and** `set_python_version`; `_rhiza_yaml` is the read/write façade over `_rhiza_yaml_parse`; `_rhiza_forge` answers *which forge is this* for `platform_cli`, `pr_status` and `issue_status` |
+| `_rhiza_*` | the sync core, and anything shared across unrelated commands — `_rhiza_toml` (add a TOML key, reformat nothing) serves the skeleton, `set_license` **and** `set_python_version`; `_rhiza_pytest` holds the pytest floor `/init` seeds and `/update` raises to; `_rhiza_yaml` is the read/write façade over `_rhiza_yaml_parse`; `_rhiza_forge` answers *which forge is this* for `platform_cli`, `pr_status` and `issue_status` |
 | `_issue_*` | `issue_status.py`'s two halves. `_issue_signals` is the text half — what an issue's prose says about whether it can be fixed without a judgement call; `_issue_forge` is the forge half — the `gh`/`glab` argv, the subprocess, and normalising both CLIs' payloads into one shape. Split because asking a forge for a payload and reading regexes over English are different instruments with different failure modes, and only the second can be covered exhaustively from doctests |
 | `_skeleton_*` | one module per language behind `init_skeleton.py`, which is only the dispatcher and the CLI — each language's gap differs in kind, not degree |
 | `_validate_*` | `validate.py`'s three halves: the `Log` sink, the language structure checks, the `template.yml` field checks |

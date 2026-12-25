@@ -39,7 +39,9 @@ The steps below are the Python path; see [Rust and Go](#rust-and-go).
    - **`[project.urls]`** — adds the required `Homepage` and `Repository`. Existing
      entries win.
    - **`[dependency-groups]`** — adds the required `test` group (`pytest` and
-     `pytest-cov`, lower-bounded) when absent. Existing groups are untouched, and no
+     `pytest-cov`, lower-bounded) when absent. A pytest bound below **9.0** in an
+     existing group is raised; a cap or pin such as `pytest<9` is reported instead.
+     Existing groups are otherwise untouched, and no
      `lint` group is seeded — the template provisions linters through prek/uvx.
    - **`mkdocs.yml`** — a minimal root one inheriting `docs/mkdocs-base.yml`, only when
      absent. The first sync ships a book workflow that fails without it. It has no
