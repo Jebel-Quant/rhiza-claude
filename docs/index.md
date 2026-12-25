@@ -33,12 +33,13 @@ Two repositories, and the boundary between them is the whole idea:
 | | owns | who changes it |
 | --- | --- | --- |
 | **the template** | CI stubs, `Makefile`, the docs base | upstream — you receive it |
-| **your repo** | source, tests, `pyproject.toml`, README prose | you — the sync never touches it |
+| **your repo** | source, tests, `pyproject.toml`, README prose | you — the sync never touches it, bar a pytest floor |
 
 A sync is therefore not a copy of the template over your repo. `/rhiza:update` writes
 **only template-owned paths**, and it knows which those are because the last sync
 recorded them. Your `src/` is never in that set, so it can never be swept in — there is
-no blanket `git add --all` anywhere in the flow.
+no blanket `git add --all` anywhere in the flow. The one edit outside that set is a
+separate commit raising a pytest bound below 9.0 in `pyproject.toml`.
 
 ## What "rhiza-managed" means
 
@@ -248,7 +249,8 @@ side**, and opens a second PR containing the template-owned files —
 `.rhiza/template.lock` recording exactly what was delivered.
 
 Only paths the lock names are staged, so nothing of yours is included even if it changed
-in your working tree. Merge that PR too.
+in your working tree. If your `pyproject.toml` allows a pytest older than 9.0, a separate
+commit raises that bound. Merge that PR too.
 
 ### 3. `/rhiza:status` — confirm both halves
 
@@ -287,7 +289,7 @@ These are the AI-driven workflow commands. Each has its own page.
 | Command | What it does |
 | --- | --- |
 | [`/rhiza:init`](skills/init.md) | Make the repo rhiza-managed: write `.rhiza/template.yml`, delegate the skeleton + license, open a PR. |
-| [`/rhiza:update`](skills/update.md) | Sync to the latest template release and open a PR with **only** template-owned files. |
+| [`/rhiza:update`](skills/update.md) | Sync to the latest template release and open a PR with **only** template-owned files, plus a pytest >= 9.0 floor. |
 | [`/rhiza:quality`](skills/quality.md) | Run the code-quality gate and score the repo 1–10 across eight categories. |
 | [`/rhiza:docs`](skills/docs.md) | Create or refresh `README.md`, `CLAUDE.md`, and `mkdocs.yml`. |
 | [`/rhiza:release`](skills/release.md) | Release by PR in one run: pick the next version from a table, bump, changelog, open the PR, let it auto-merge or wait for you to merge it, then tag the merged commit. |

@@ -38,7 +38,7 @@ script is stdlib-only Python.
 | `rhiza-release` | Release any git repo that declares its version locations (no .rhiza/ needed) in one run — choose a version from a table, bump, regenerate the changelog, open a release PR, let the forge merge it once its checks pass or wait for you to merge it, then tag the merged commit. |
 | `rhiza-remote` | Check what CI on the origin says about this repo's open pull/merge requests, then diagnose and fix the red ones on their own branches. |
 | `rhiza-status` | Report this repo's rhiza state — whether the config is valid, and what was actually synced. |
-| `rhiza-update` | Sync this rhiza-managed repo to the latest (or a given) template release and open a PR containing only template-owned files. |
+| `rhiza-update` | Sync this rhiza-managed repo to the latest (or a given) template release and open a PR containing only template-owned files, plus a pytest >= 9.0 floor in pyproject.toml. |
 
 The procedures under `prompts/` are **not** skills and must not be installed as any:
 they are steps a skill reaches with a file read, and several are shared. A client that

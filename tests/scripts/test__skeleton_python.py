@@ -211,16 +211,22 @@ def test_set_dependency_groups_appends_the_table():
     out, changed = py.set_dependency_groups(UV_PYPROJECT)
     assert changed
     assert "[dependency-groups]" in out
-    assert "pytest>=8.0" in out
+    assert "pytest>=9.0" in out
     assert "pytest-cov>=5.0" in out
 
 
 def test_set_dependency_groups_leaves_an_existing_group_untouched():
-    partial = UV_PYPROJECT + '\n[dependency-groups]\ntest = ["pytest>=7.0"]\n'
+    partial = UV_PYPROJECT + '\n[dependency-groups]\ntest = ["pytest>=9.1"]\n'
     out, changed = py.set_dependency_groups(partial)
     assert not changed
-    assert 'test = ["pytest>=7.0"]' in out  # existing group untouched
-    assert out.count("test = ") == 1
+    assert out == partial
+
+
+def test_set_dependency_groups_raises_only_the_pytest_bound_of_an_existing_group():
+    partial = UV_PYPROJECT + '\n[dependency-groups]\ntest = ["pytest>=7.0", "ruff>=0.1"]\n'
+    out, changed = py.set_dependency_groups(partial)
+    assert changed
+    assert out == partial.replace("pytest>=7.0", "pytest>=9.0")
 
 
 def test_set_dependency_groups_fills_test_into_an_existing_table():
@@ -231,7 +237,7 @@ def test_set_dependency_groups_fills_test_into_an_existing_table():
     assert changed
     assert out.count("[dependency-groups]") == 1
     assert 'docs = ["mkdocs>=1.6"]' in out  # unrelated group untouched
-    assert "pytest>=8.0" in out
+    assert "pytest>=9.0" in out
 
 
 def test_set_dependency_groups_is_idempotent():
@@ -291,6 +297,19 @@ def test_finish_python_reports_an_absent_manifest(tmp_path):
     )  # fmt: skip
     assert result["ok"] is False
     assert any("uv init --lib" in note for note in result["notes"])
+
+
+def test_finish_python_reports_a_pytest_ceiling_it_left_alone(tmp_path):
+    manifest = tmp_path / "pyproject.toml"
+    manifest.write_text(
+        UV_PYPROJECT + '\n[dependency-groups]\ntest = ["pytest<9"]\n', encoding="utf-8"
+    )
+    result = py.finish_python(
+        tmp_path, owner="o", repo="r", domain="github.com", description="d",
+        modified=[], notes=[],
+    )  # fmt: skip
+    assert any("'pytest<9'" in note for note in result["notes"])
+    assert "pytest<9" in manifest.read_text(encoding="utf-8")
 
 
 def test_finish_python_never_writes_classifiers(tmp_path):

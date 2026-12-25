@@ -1,12 +1,12 @@
 ---
-description: Sync this rhiza-managed repo to the latest (or a given) template release and open a PR containing only template-owned files. Runs no gates and files no issues — use /rhiza:quality for a score.
+description: Sync this rhiza-managed repo to the latest (or a given) template release and open a PR containing only template-owned files, plus a pytest >= 9.0 floor in pyproject.toml. Runs no gates and files no issues — use /rhiza:quality for a score.
 argument-hint: "[version e.g. v1.2.0]  (optional; defaults to the template's latest release)"
 allowed-tools: Bash(git*), Bash(gh*), Bash(glab*), Bash(uv*), Bash(cat*), Bash(grep*), Read, Edit, AskUserQuestion
 ---
 
 You are running `/update` in the **current working directory's repo**. Goal: bump the
 template `ref`, apply the sync, and open a PR with **nothing but template-owned
-files** in it.
+files** in it, bar one named exception: the pytest floor.
 
 **Only files that come from the template repository may be touched.** The sync
 records exactly which paths it materialized in `.rhiza/template.lock`'s `files` list,
@@ -15,6 +15,10 @@ mechanical, not something this prose has to be trusted to honour. **Never
 `git add --all`** and never fold in unrelated edits: no reformatting of the repo's own
 source, no dependency changes, no test fixes. Anything outside the set stays in the
 working tree and gets reported.
+
+**The one exception is pytest >= 9.0.** Step 7 raises a lower pytest bound in
+`pyproject.toml`, through a script and in its own commit, so a reviewer can drop it
+without touching the sync. It licenses no other dependency change.
 
 **No gates, no scorecard, no issues.** `/update` syncs; `/quality` scores. Don't run
 `make test`/`make lint`/`make fmt` here — `make fmt` in particular would rewrite the
@@ -152,6 +156,26 @@ it named and stop, because a lock that can point outside the repo is not one to 
   adopted the hook. `SKIP` is the runner's own mechanism (pre-commit and prek both honour
   it), so it needs no cooperation from the hook, and it is scoped to this single commit.
   The hook's `--allow PATH` is per-path and wrong for a wholesale restore.
+- **Raise the pytest floor**, after the sync commit and also when nothing was staged:
+  ```bash
+  uv run --python 3.12 --no-project python "${CLAUDE_PLUGIN_ROOT}/scripts/set_pytest_floor.py" .
+  ```
+  It raises a pytest bound below 9.0 in `[dependency-groups]`, and is a no-op for a Rust
+  or Go repo. Relay its notes: a cap or pin such as `pytest<9` is reported and left, so
+  name it in the PR body rather than lifting it yourself. **Only if it printed
+  `modified pyproject.toml`**, commit that alone, with the lockfile when it is tracked:
+  ```bash
+  LOCK=$(git ls-files uv.lock)
+  if [ -z "$LOCK" ] || uv lock; then
+    git add pyproject.toml $LOCK
+    git commit -m "chore: require pytest >= 9.0"
+  else
+    git checkout -- pyproject.toml $LOCK
+    echo "pytest floor not raised: uv lock failed"
+  fi
+  ```
+  A failed `uv lock` usually means something else in the repo keeps pytest 9 out. The
+  edit is reverted; say so in the PR body with uv's error, and carry on with the sync PR.
 - `git push --set-upstream origin "$BRANCH"` (this is also what pushes the step-4
   bump commit — until now the branch was local only).
 - Open the PR/MR into `$DEFAULT`:
@@ -167,7 +191,8 @@ it named and stop, because a lock that can point outside the repo is not one to 
   erroring.
   - Body: the template repo + old ref → `$TARGET`, the count of files the sync
     changed, whether conflicts were resolved (taking upstream), anything left
-    unstaged in the working tree, **the change list below**, and a line noting that
+    unstaged in the working tree, what happened to the pytest floor (raised, held by a
+    cap, or reverted; omit it when already met), **the change list below**, and a line noting that
     **no gates were run — run `/rhiza:quality` for a scorecard**.
   - **The change list** — only the template commits that reach *this* repo's bundles,
     grouped by bundle, never the template's whole changelog. A script computes it from
@@ -190,8 +215,8 @@ it named and stop, because a lock that can point outside the repo is not one to 
 
 ## 8. Report and return
 Short: `$TEMPLATE_REPO`, old ref → `$TARGET`, the branch, how many template files
-changed, conflicts resolved (if any), anything deliberately left unstaged, and the
-PR/MR URL. Close with the reminder that `/update` ran no gates — `/rhiza:quality`
+changed, conflicts resolved (if any), the pytest floor if it was raised or held,
+anything deliberately left unstaged, and the PR/MR URL. Close with the reminder that `/update` ran no gates — `/rhiza:quality`
 produces the scorecard, and `/rhiza:status` shows what's now synced.
 
 Then restore the invocation branch: `git checkout "$ORIG_BRANCH"`. Skip when

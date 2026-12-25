@@ -158,7 +158,9 @@ A sync is therefore \emph{not} a copy of the template over your repository. \cmd
 writes only template-owned paths, and it knows which paths those are because the
 previous sync wrote them down. Your \file{src/} is not in that set, so it cannot be
 swept in --- there is no blanket \texttt{git add -{}-all} anywhere in the flow, which is a
-deliberate design constraint rather than an implementation detail.
+deliberate design constraint rather than an implementation detail. The single named
+exception is a separate commit that raises a \texttt{pytest} bound below 9.0 in
+\file{pyproject.toml}.
 
 \begin{center}
 \begin{tikzpicture}[

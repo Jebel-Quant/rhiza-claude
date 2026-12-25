@@ -1,7 +1,7 @@
 # `/rhiza:update`
 
 Sync the repo to a template release and open a PR containing **only template-owned
-files**.
+files**, plus one named exception: a pytest floor of 9.0.
 
 ```
 /rhiza:update [version e.g. v1.2.0]
@@ -16,6 +16,10 @@ template's latest release.
     complete set `/update` stages. It never runs `git add --all`, so your own source,
     tests, and dependencies are never swept into a template PR. Anything else that
     changed is left in the working tree and reported.
+
+    **The exception is pytest.** A bound below 9.0 in `pyproject.toml`'s
+    `[dependency-groups]` is raised, and a tracked `uv.lock` refreshed, in a commit of
+    its own that you can drop.
 
 ## What it does
 
@@ -40,11 +44,15 @@ template's latest release.
    (template) side of every marker block. A `*.rej` file is reported, never applied, and
    stops the run for a human — though the merge no longer produces one, since nothing
    runs `git apply --reject` any more.
-6. **Stages only the lock's `files`**, commits, and **opens the PR/MR** through
+6. **Stages only the lock's `files`** and commits.
+7. **Raises the pytest floor** with `plugin/scripts/set_pytest_floor.py`, as a separate
+   commit. A cap or pin such as `pytest<9` is reported, never lifted, and the edit is
+   reverted if `uv lock` cannot resolve it.
+8. **Opens the PR/MR** through
    `plugin/scripts/platform_cli.py`, which maps the operation onto `gh pr create` or
    `glab mr create` — they differ in subcommand, flag names, and whether a body can
    come from a file at all.
-7. **Reports** and returns to the branch you started on.
+9. **Reports** and returns to the branch you started on.
 
 ## Notes
 

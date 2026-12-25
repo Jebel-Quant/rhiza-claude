@@ -39,6 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _skeleton_common as common  # noqa: E402
+from _rhiza_pytest import PYTEST_FLOOR, held_note, raise_pytest_floor  # noqa: E402
 from _rhiza_toml import merge_table, set_key  # noqa: E402
 
 _PYPROJECT = "pyproject.toml"
@@ -51,7 +52,7 @@ _UV_DESCRIPTION_PLACEHOLDER = "Add your description here"
 # was here until the gate dropped its required-group check (rhiza #1484): the template
 # provisions every linter through prek/uvx, so nothing ever resolved that group.
 _DEPENDENCY_GROUPS: dict[str, list[str]] = {
-    "test": ["pytest>=8.0", "pytest-cov>=5.0"],
+    "test": [f"pytest>={PYTEST_FLOOR}", "pytest-cov>=5.0"],
 }
 
 
@@ -138,8 +139,9 @@ def set_project_urls(text: str, homepage: str, repository: str) -> tuple[str, bo
 def set_dependency_groups(text: str) -> tuple[str, bool]:
     """Ensure ``[dependency-groups]`` declares the required ``test`` group.
 
-    Existing groups are left exactly as they are — this only adds absent ones, each
-    with lower-bounded requirements. Returns ``(new_text, changed)``.
+    Absent groups are added with lower-bounded requirements. An existing group keeps
+    everything but a pytest bound below the floor, which is raised — see `_rhiza_pytest`
+    for what counts as a bound. Returns ``(new_text, changed)``.
     """
     new_text, added = merge_table(
         text,
@@ -147,7 +149,8 @@ def set_dependency_groups(text: str) -> tuple[str, bool]:
         {name: json.dumps(deps) for name, deps in _DEPENDENCY_GROUPS.items()},
         filename=_PYPROJECT,
     )
-    return new_text, bool(added)
+    new_text, raised, _ = raise_pytest_floor(new_text)
+    return new_text, bool(added or raised)
 
 
 def render_mkdocs(*, repo: str, description: str | None, url: str, slug: str) -> str:
@@ -277,6 +280,7 @@ def finish_python(
         notes.append("pyproject.toml: " + ", ".join(changes))
     else:
         notes.append("pyproject.toml already rhiza-shaped")
+    notes.extend(held_note(requirement) for requirement in raise_pytest_floor(text)[2])
 
     if seed_mkdocs(target, repo=repo, description=description, url=url, slug=f"{owner}/{repo}"):
         modified.append(_MKDOCS)

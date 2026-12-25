@@ -81,8 +81,10 @@ It makes five idempotent edits:
 - **`[project.urls]`** — adds the `Homepage` and `Repository` entries the gate
   requires. Existing entries win; only missing keys are added.
 - **`[dependency-groups]`** — adds the required `test` group (`pytest` and
-  `pytest-cov`, lower-bounded) when absent. Existing groups are left exactly as they
-  are. No `lint` group: the template provisions every linter through prek/uvx, so
+  `pytest-cov`, lower-bounded) when absent. pytest's floor is **9.0**: a lower bound
+  below it in an existing group is raised, while a cap or pin that keeps 9 out
+  (`pytest<9`, `pytest==8.4.2`) is left and reported in `notes`. Existing groups are
+  otherwise left exactly as they are. No `lint` group: the template provisions every linter through prek/uvx, so
   nothing would resolve one.
 - **`mkdocs.yml`** — a minimal root one, `INHERIT: docs/mkdocs-base.yml` plus the site
   and repo metadata, written **only when absent**. The first `/update` syncs
