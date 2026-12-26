@@ -45,3 +45,11 @@ def test_main_json(tmp_path, capsys):
     (tmp_path / "pyproject.toml").write_text(_LOW, encoding="utf-8")
     assert spf.main([str(tmp_path), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["modified"] == ["pyproject.toml"]
+
+
+def test_a_crlf_manifest_changes_only_the_bound(tmp_path):
+    manifest = tmp_path / "pyproject.toml"
+    before = b'[project]\r\nname = "demo"\r\n\r\n[dependency-groups]\r\ntest = ["pytest>=8.0"]\r\n'
+    manifest.write_bytes(before)
+    spf.set_pytest_floor(tmp_path)
+    assert manifest.read_bytes() == before.replace(b">=8.0", b">=9.0")

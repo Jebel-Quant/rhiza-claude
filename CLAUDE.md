@@ -38,7 +38,7 @@ make help           # list every target
 make fmt            # all prek hooks over every file (runs rhiza-task's fmt task)
 make audit          # bandit over the scripts, zizmor over the workflows
 make bundle         # regenerate the portable skill bundle under bundle/
-make complexity     # radon CC/MI — the census this file quotes; reports, never fails
+make complexity     # radon CC over scripts and tests, MI over scripts; reports, never fails
 make test           # pytest over tests/, 100% coverage gate on scripts/
 make e2e            # only the end-to-end tests, no coverage gate (template-drift's target)
 make portable       # everything except e2e, no coverage gate (the cross-platform CI job's target)
@@ -244,7 +244,7 @@ maintainability index at A. **The C(12) bar is enforced; the other two are not.*
 included — it compares radon's numbers rather than going through xenon, whose letter
 grades cannot express the bar (grade C spans 11 to 20). Before it existed the bar was a
 report only, and a C(17) block reached `main` three times. `make complexity` still reports
-all of it and exits 0, so it tells you where you stand: it prints the census below and the
+all of it and exits 0, so it tells you where you stand: it prints the grades and the
 maintainability index, which no gate checks. Run it bare, as
 with every other target: only inside make does `UV_CONSTRAINT` bind, and a hand-run `uvx
 radon` measures with whatever release is current instead of the pinned one. And the 1:1
@@ -253,25 +253,17 @@ needs its own `test__<name>.py`.
 
 **Those bars stop at `plugin/scripts/`, and `tests/` is deliberately exempt.** Note the
 path the target passes: it is the scope, not an example. A `/rhiza:quality` run in
-degraded mode measures the whole repo — the census reports `.` as the source root — so
-it will report what that exemption covers, and the numbers are not small:
+degraded mode measures the whole repo — the profile reports `.` as the source root — so
+it will report what that exemption covers.
 
-| Tree | Blocks | Average | C-or-worse |
-| --- | --- | --- | --- |
-| `plugin/scripts` | 571 | A (3.99) | **0** |
-| `tests` | 1788 | A (2.80) | **6** |
+**No block counts or averages are quoted here, on purpose.** This file used to carry a
+table of them, and every new function made it wrong: it was refreshed by hand four times
+(#189, #248, #263, #294) and had drifted again by #327. Run `make complexity` for the
+current numbers, and don't write them back down.
 
-**Both rows are `make complexity` output — regenerate them there rather than editing them
-here.** The target prints exactly these four figures per tree, which it did not always do:
-it measured only `plugin/scripts` and passed `-a`, which averages just the blocks
-surviving `-n C`, so this table's numbers had no source to be checked against. They were
-committed once at 382 and 1201 and had drifted by roughly 15% before anyone re-measured.
-The qualitative claims never moved, which is why nobody noticed — so treat a changed count
-as routine and a changed *grade* as the signal.
-
-Six C-grade blocks (worst `C(13)`, in `test_e2e_release_bumps_every_declared_location`),
-and the ten largest modules in the repo are all test files, each at or past the 500-line
-ceiling. **That is known and accepted, not an oversight.** An end-to-end test that syncs
+What it shows for `tests/` is a handful of C-grade blocks, and the largest modules in the
+repo are test files past the 500-line ceiling. **That is known and accepted, not an
+oversight.** An end-to-end test that syncs
 a real template into a real repo is branchy because the scenario is, and the alternative
 — splitting a fixture to satisfy a complexity grade — buys a better number by making the
 test harder to follow. The bar exists to keep *shipped* code readable by the next person

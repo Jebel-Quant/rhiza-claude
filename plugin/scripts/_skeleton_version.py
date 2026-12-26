@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_common import rewrite_text  # noqa: E402
 from _rhiza_toml import table_span  # noqa: E402
 from _skeleton_rust import cargo_package_name  # noqa: E402
 
@@ -172,7 +173,7 @@ def seed_bumpversion_config(target: Path, language: str) -> str | None:
     text = manifest.read_text(encoding="utf-8")
     if not text.endswith("\n"):
         text += "\n"
-    manifest.write_text(text + _PYTHON_BUMPVERSION.format(version=version), encoding="utf-8")
+    rewrite_text(manifest, text + _PYTHON_BUMPVERSION.format(version=version))
     return "pyproject.toml"
 
 

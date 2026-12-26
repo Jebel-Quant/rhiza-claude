@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_common import rewrite_text  # noqa: E402
 from _rhiza_toml import rejoin, require_table, value_end  # noqa: E402
 
 # Python minor versions we standardise on (oldest → newest).
@@ -134,7 +135,7 @@ def set_python_version(target: Path, *, python_version: str) -> dict[str, Any]:
         notes.append(f"pyproject.toml: {exc}")
         return {"python_version": python_version, "modified": modified, "notes": notes}
     if changes:
-        pyproject.write_text(new_text, encoding="utf-8")
+        rewrite_text(pyproject, new_text)
         modified.append("pyproject.toml")
         notes.append("pyproject.toml: " + ", ".join(changes))
     else:

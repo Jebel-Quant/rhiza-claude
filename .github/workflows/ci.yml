@@ -136,13 +136,13 @@ jobs:
         with:
           version: '0.12.1'
 
-      # Keyed on the Makefile because that is where the tool set is declared — the
-      # `uvx --with pytest-cov --with pyyaml pytest` line the `PYTEST` variable holds.
+      # Keyed on the two files that decide what gets downloaded: local.mk declares the
+      # tool set (the `PYTEST` variable) and requirements-dev.txt pins its versions.
       - name: Cache uv downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/uv
-          key: ${{ runner.os }}-uv-tests-${{ hashFiles('Makefile') }}
+          key: ${{ runner.os }}-uv-tests-${{ hashFiles('local.mk', 'requirements-dev.txt') }}
           restore-keys: |
             ${{ runner.os }}-uv-tests-
 
@@ -153,9 +153,12 @@ jobs:
       - name: Install glab
         env:
           GLAB_VERSION: 1.110.0
+          # From the release's own checksums.txt. Bump it together with the version.
+          GLAB_SHA256: 978485e47c90b5c7d33638944838f28ddc5cb6833f01c9a0a80011a27d2766e3
         run: |
           curl -fsSL -o glab.tar.gz \
             "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_amd64.tar.gz"
+          echo "${GLAB_SHA256}  glab.tar.gz" | sha256sum --check --strict
           tar -xzf glab.tar.gz bin/glab
           sudo install -m 0755 bin/glab /usr/local/bin/glab
           rm -rf glab.tar.gz bin

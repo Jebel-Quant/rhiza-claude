@@ -49,6 +49,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_common import rewrite_text  # noqa: E402
+
 OURS = "<<<<<<<"
 SEPARATOR = "======="
 THEIRS = ">>>>>>>"
@@ -202,7 +205,7 @@ def resolve(target: Path, *, dry_run: bool = False) -> dict[str, Any]:
                 "exit_code": EXIT_MALFORMED,
             }
         if not dry_run:
-            path.write_text(new_text, encoding="utf-8")
+            rewrite_text(path, new_text)
         resolved.append({"path": path.relative_to(target).as_posix(), "blocks": blocks})
 
     outstanding = [path.relative_to(target).as_posix() for path in rejects]

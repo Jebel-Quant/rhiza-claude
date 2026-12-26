@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_common import rewrite_text  # noqa: E402
 from _rhiza_toml import rejoin, require_table, table_end, value_end  # noqa: E402
 
 DEFAULT_LICENSE = "none"
@@ -140,7 +141,7 @@ def _apply_manifest_metadata(
             notes.append(f"{name}: {exc}")
         else:
             if changed:
-                manifest.write_text(new_text, encoding="utf-8")
+                rewrite_text(manifest, new_text)
                 modified.append(name)
 
 
