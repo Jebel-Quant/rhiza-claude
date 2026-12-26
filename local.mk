@@ -76,8 +76,8 @@ audit: $(UVX)  ## Security-audit the bundled scripts (bandit) and the workflows 
 
 # The complexity bars this repo states as its own: no block above cyclomatic C(12), every
 # maintainability index at A. Scoped to `plugin/scripts/` because that is the scope of the
-# bar — `tests/` is exempt, and CLAUDE.md records the six C-grade blocks living there and
-# why they stay.
+# bar — `tests/` is exempt, and CLAUDE.md records why the C-grade
+# blocks living there stay.
 #
 # **A report, not a gate.** `radon cc -n C` prints what it finds and exits 0 either way,
 # so this target tells you where you stand; it does not turn a PR red. The C(12) bar is
@@ -94,11 +94,10 @@ audit: $(UVX)  ## Security-audit the bundled scripts (bandit) and the workflows 
 # matches) and `tests` printed "C (11.67)" — the mean of its six worst blocks, read at a
 # glance as the mean of all of them. `--total-average` ignores `-n` and reports the real one.
 #
-# `tests` is measured here despite the bar stopping at `plugin/scripts`, because CLAUDE.md's
-# census table states both rows as this repo's numbers and nothing regenerated them: both
-# were committed once and had drifted by roughly 15% before anyone re-measured. Printing
-# them is what makes the next drift a diff instead of a discovery.
-complexity: $(UVX)  ## Report cyclomatic complexity and maintainability index (the census CLAUDE.md quotes)
+# `tests` is measured here despite the bar stopping at `plugin/scripts`, so the blocks the
+# exemption covers stay visible. CLAUDE.md quotes none of these numbers: it used to, and the
+# copy went stale with every new function.
+complexity: $(UVX)  ## Report cyclomatic complexity (scripts and tests) and maintainability index (scripts)
 	uvx radon cc plugin/scripts -s -n C --total-average
 	uvx radon cc tests -s -n C --total-average
 	uvx radon mi plugin/scripts -s
