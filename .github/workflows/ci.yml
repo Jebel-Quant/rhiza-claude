@@ -153,9 +153,12 @@ jobs:
       - name: Install glab
         env:
           GLAB_VERSION: 1.110.0
+          # From the release's own checksums.txt. Bump it together with the version.
+          GLAB_SHA256: 978485e47c90b5c7d33638944838f28ddc5cb6833f01c9a0a80011a27d2766e3
         run: |
           curl -fsSL -o glab.tar.gz \
             "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_amd64.tar.gz"
+          echo "${GLAB_SHA256}  glab.tar.gz" | sha256sum --check --strict
           tar -xzf glab.tar.gz bin/glab
           sudo install -m 0755 bin/glab /usr/local/bin/glab
           rm -rf glab.tar.gz bin

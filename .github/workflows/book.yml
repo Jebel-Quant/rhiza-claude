@@ -26,6 +26,8 @@ jobs:
     # a cache warmed by one tectonic release is not the cache the next one wants.
     env:
       TECTONIC_VERSION: 0.17.0
+      # The digest GitHub reports for the release asset. Bump it together with the version.
+      TECTONIC_SHA256: 8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -60,9 +62,11 @@ jobs:
       # only the packages the document actually uses, so this is seconds, not minutes.
       - name: Install tectonic
         run: |
-          curl -fsSL \
-            "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin tectonic
+          curl -fsSL -o tectonic.tar.gz \
+            "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${TECTONIC_SHA256}  tectonic.tar.gz" | sha256sum --check --strict
+          sudo tar -xzf tectonic.tar.gz -C /usr/local/bin tectonic
+          rm tectonic.tar.gz
           tectonic --version
 
       # Those per-package fetches come from a CDN that rate-limits (HTTP 429), which is
