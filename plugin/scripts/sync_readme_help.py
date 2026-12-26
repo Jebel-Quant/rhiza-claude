@@ -38,6 +38,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_common import rewrite_text  # noqa: E402
+
 MARKER = "Run `make help` to see all available targets:"
 _FENCE = "```"
 _MAKEFILES = ("Makefile", "makefile", "GNUmakefile")
@@ -161,7 +164,7 @@ def sync_readme_help(target: Path, readme_name: str = "README.md") -> dict[str, 
     updated = "\n".join(lines)
     if original.endswith("\n"):
         updated += "\n"
-    readme.write_text(updated, encoding="utf-8")
+    rewrite_text(readme, updated)
     return _result("refreshed", f"{len(body.splitlines())} line(s) from `make help`")
 
 

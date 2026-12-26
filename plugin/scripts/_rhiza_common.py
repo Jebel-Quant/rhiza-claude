@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""The two things every part of the sync pipeline needs: its error type and its logger.
+"""What every part of the sync pipeline needs, its error type and its logger first.
 
 Both would naturally live in `sync.py`, but the modules it orchestrates raise the error
 and write the log lines — so keeping them there would force each extracted module to
 import its own orchestrator, which is a cycle. One small shared module is the cheaper
-answer than five copies or a circular import.
+answer than five copies or a circular import. The path predicates and `rewrite_text` are
+here for the same reason: scripts with nothing else in common must agree on them.
 """
 
 from __future__ import annotations
 
 import sys
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 
 class SyncError(Exception):
@@ -38,6 +39,28 @@ def has_drive_letter(value: str) -> bool:
     [False, False, False]
     """
     return len(value) >= 2 and value[0].isalpha() and value[1] == ":"
+
+
+def rewrite_text(path: Path, text: str) -> None:
+    r"""Replace the contents of the existing file *path*, keeping its line endings.
+
+    ``read_text`` decodes ``\r\n`` to ``\n`` and ``write_text`` writes the platform's own
+    ending, so a plain round trip turns a one-line edit of a CRLF file into a diff of the
+    whole file, and on Windows does the same to an LF one. Every script that edits a file
+    the user already had writes it back through here. A file mixing both endings gets the
+    one most of its lines use.
+
+    >>> import tempfile
+    >>> with tempfile.TemporaryDirectory() as tmp:
+    ...     path = Path(tmp) / "demo.toml"
+    ...     _ = path.write_bytes(b"a = 1\r\nb = 2\r\n")
+    ...     rewrite_text(path, path.read_text(encoding="utf-8").replace("2", "3"))
+    ...     path.read_bytes()
+    b'a = 1\r\nb = 3\r\n'
+    """
+    raw = path.read_bytes()
+    newline = "\r\n" if raw.count(b"\r\n") * 2 > raw.count(b"\n") else "\n"
+    path.write_text(text, encoding="utf-8", newline=newline)
 
 
 def escapes_root(value: str) -> bool:

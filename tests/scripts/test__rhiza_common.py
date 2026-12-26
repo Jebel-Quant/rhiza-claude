@@ -8,7 +8,7 @@ orchestrator.
 from __future__ import annotations
 
 import pytest
-from _rhiza_common import SyncError, escapes_root, has_drive_letter, log
+from _rhiza_common import SyncError, escapes_root, has_drive_letter, log, rewrite_text
 
 
 class TestSyncError:
@@ -79,3 +79,20 @@ def test_has_drive_letter(value, expected):
 )
 def test_escapes_root(value, expected):
     assert escapes_root(value) is expected
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (b"a\r\nb\r\n", b"A\r\nb\r\n"),
+        (b"a\nb\n", b"A\nb\n"),
+        (b"a\r\nb", b"A\r\nb"),  # no trailing newline
+        (b"a", b"A"),
+        (b"a\r\nb\r\nc\n", b"A\r\nb\r\nc\r\n"),  # mixed: the majority wins
+    ],
+)
+def test_rewrite_text_keeps_the_files_line_endings(tmp_path, before, after):
+    path = tmp_path / "f.txt"
+    path.write_bytes(before)
+    rewrite_text(path, path.read_text(encoding="utf-8").replace("a", "A"))
+    assert path.read_bytes() == after

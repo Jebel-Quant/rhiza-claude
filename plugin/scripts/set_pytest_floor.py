@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_common import rewrite_text  # noqa: E402
 from _rhiza_pytest import PYTEST_FLOOR, held_note, raise_pytest_floor  # noqa: E402
 
 _PYPROJECT = "pyproject.toml"
@@ -32,7 +33,7 @@ def set_pytest_floor(target: Path) -> dict[str, list[str]]:
     notes = [f"{_PYPROJECT}: {old!r} raised to >={PYTEST_FLOOR}" for old in raised]
     notes += [held_note(requirement) for requirement in held]
     if raised:
-        manifest.write_text(text, encoding="utf-8")
+        rewrite_text(manifest, text)
     return {
         "modified": [_PYPROJECT] if raised else [],
         "notes": notes or ["no pytest bound below the floor"],

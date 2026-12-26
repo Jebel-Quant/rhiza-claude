@@ -28,6 +28,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _skeleton_common as common  # noqa: E402
+from _rhiza_common import rewrite_text  # noqa: E402
 from _rhiza_toml import merge_table, table_span  # noqa: E402
 
 _CARGO = "Cargo.toml"
@@ -115,7 +116,7 @@ def seed_crate_docs(target: Path) -> list[str]:
             )
         if new_text == text:
             continue
-        root.write_text(new_text, encoding="utf-8")
+        rewrite_text(root, new_text)
         modified.append(root.relative_to(target).as_posix())
     return modified
 
@@ -166,7 +167,7 @@ def fill_cargo_manifest(
         return {"modified": modified, "changes": [], "notes": notes, "ok": False}
 
     if text != original:
-        manifest.write_text(text, encoding="utf-8")
+        rewrite_text(manifest, text)
         modified.append(_CARGO)
         notes.append("Cargo.toml: " + ", ".join(added))
     else:

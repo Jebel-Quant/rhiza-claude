@@ -268,3 +268,11 @@ def test_the_absence_of_a_trailing_newline_is_preserved():
     text = '[project]\nrequires-python = ">=3.10"'
     new_text, changes = sp.apply_python_metadata(text, "3.12")
     assert changes and not new_text.endswith("\n")
+
+
+def test_a_crlf_pyproject_keeps_its_line_endings(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_bytes(b'[project]\r\nname = "demo"\r\n')
+    assert sp.set_python_version(tmp_path, python_version="3.12")["modified"]
+    raw = pyproject.read_bytes()
+    assert raw.count(b"\n") == raw.count(b"\r\n") > 2

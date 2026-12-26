@@ -409,3 +409,12 @@ def test_e2e_a_go_module_gets_a_license_file_and_no_manifest_change(go_module):
     assert (go_module / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
     body = (go_module / "go.mod").read_text(encoding="utf-8")
     assert "license" not in body.lower()
+
+
+def test_a_crlf_manifest_keeps_its_line_endings(tmp_path):
+    manifest = tmp_path / "pyproject.toml"
+    manifest.write_bytes(b'[project]\r\nname = "demo"\r\n')
+    summary = sl.set_license(tmp_path, license_id="MIT", holder="Ada", year="2026", force=False)
+    assert "pyproject.toml" in summary["modified"]
+    raw = manifest.read_bytes()
+    assert raw.count(b"\n") == raw.count(b"\r\n") > 2

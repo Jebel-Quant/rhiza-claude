@@ -39,6 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _skeleton_common as common  # noqa: E402
+from _rhiza_common import rewrite_text  # noqa: E402
 from _rhiza_pytest import PYTEST_FLOOR, held_note, raise_pytest_floor  # noqa: E402
 from _rhiza_toml import merge_table, set_key  # noqa: E402
 
@@ -275,7 +276,7 @@ def finish_python(
         return {"modified": modified, "changes": changes, "notes": notes, "ok": False}
 
     if text != original:
-        manifest.write_text(text, encoding="utf-8")
+        rewrite_text(manifest, text)
         modified.append(_PYPROJECT)
         notes.append("pyproject.toml: " + ", ".join(changes))
     else:
