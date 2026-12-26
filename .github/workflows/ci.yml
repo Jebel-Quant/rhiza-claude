@@ -136,13 +136,13 @@ jobs:
         with:
           version: '0.12.1'
 
-      # Keyed on the Makefile because that is where the tool set is declared — the
-      # `uvx --with pytest-cov --with pyyaml pytest` line the `PYTEST` variable holds.
+      # Keyed on the two files that decide what gets downloaded: local.mk declares the
+      # tool set (the `PYTEST` variable) and requirements-dev.txt pins its versions.
       - name: Cache uv downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/uv
-          key: ${{ runner.os }}-uv-tests-${{ hashFiles('Makefile') }}
+          key: ${{ runner.os }}-uv-tests-${{ hashFiles('local.mk', 'requirements-dev.txt') }}
           restore-keys: |
             ${{ runner.os }}-uv-tests-
 

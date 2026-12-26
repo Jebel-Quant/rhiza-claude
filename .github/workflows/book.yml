@@ -52,7 +52,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/uv
-          key: ${{ runner.os }}-uv-book-${{ hashFiles('Makefile', 'mkdocs.yml') }}
+          key: ${{ runner.os }}-uv-book-${{ hashFiles('local.mk', 'requirements-dev.txt', 'mkdocs.yml') }}
           restore-keys: |
             ${{ runner.os }}-uv-book-
 
