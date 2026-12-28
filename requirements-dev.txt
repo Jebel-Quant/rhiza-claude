@@ -99,7 +99,7 @@ pluggy==1.6.0
     # via
     #   pytest
     #   pytest-cov
-prek==0.6.1
+prek==0.6.2
     # via -r requirements-dev.in
 py==1.11.0
     # via interrogate
