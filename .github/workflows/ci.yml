@@ -99,7 +99,7 @@ jobs:
       # hook set as `make fmt`. prek-action stopped publishing major/minor aliases at
       # v3, so the comment names an exact release like every other pin here.
       - name: Run prek
-        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
 
       # Not a prek hook: bandit and zizmor cover the two surfaces the hooks do not —
       # the Python that shells out to git, and the workflows themselves. It lives in
