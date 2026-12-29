@@ -10,7 +10,7 @@
 # `help`, the uv bootstrap and the delegation catch-all. Every target this repo actually
 # runs lives in `local.mk`, which is `-include`d at the bottom, and an explicit rule beats
 # a pattern rule, so those win over delegation.
-RHIZA_TASK ?= rhiza-task@1.1.0
+RHIZA_TASK ?= rhiza-task@1.20.0
 
 # uv cannot be delegated, because uv is what runs the CLI. Prepended so a machine carrying
 # an older uv still resolves the pin, exported because task bodies shell out to bare `uv`.
