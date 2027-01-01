@@ -99,8 +99,13 @@ def _run_git(
 
 
 def status_porcelain(git: GitContext, target: Path) -> list[str]:
-    """Return the non-empty ``git status --porcelain`` lines for *target*."""
-    result = _run_git(git, ["status", "--porcelain"], cwd=target)
+    """Return the non-empty ``git status --porcelain`` lines for *target*.
+
+    Raises:
+        subprocess.CalledProcessError: If git fails, as it does outside a repository. Its
+            empty output would otherwise read as a clean tree.
+    """
+    result = _run_git(git, ["status", "--porcelain"], cwd=target, check=True)
     return [line for line in result.stdout.decode().splitlines() if line.strip()]
 
 

@@ -657,6 +657,25 @@ def test_dirty_tree_is_error(make_repo: Any, capsys: pytest.CaptureFixture[str])
     assert "not clean" in capsys.readouterr().err
 
 
+def test_a_directory_outside_git_is_an_error_and_is_left_alone(
+    make_repo: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without git there is no history to recover an overwritten file from."""
+    tmpl = _template(make_repo, {"a.txt": "upstream\n"})
+    target = tmp_path / "not-a-repo"
+    (target / ".rhiza").mkdir(parents=True)
+    (target / ".rhiza" / "template.yml").write_text(
+        f'repository: "{tmpl.path.as_posix()}"\nref: main\ninclude:\n  - a.txt\n',
+        encoding="utf-8",
+    )
+
+    assert sync.main([str(target)]) == sync.EXIT_ERROR
+
+    assert "not a git repository" in capsys.readouterr().err
+    assert not (target / "a.txt").exists()
+    assert not (target / ".rhiza" / "template.lock").exists()
+
+
 def test_main_cli_returns_exit_code(make_repo: Any) -> None:
     tmpl = _template(make_repo, {"a.txt": "a\n"})
     proj = _project(make_repo, tmpl, _include("a.txt"))
