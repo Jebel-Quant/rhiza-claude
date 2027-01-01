@@ -3,6 +3,6 @@
   "description": "Pins the Claude Code CLI that plugin.yml's install smoke test runs. Not shipped.",
   "private": true,
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.355"
+    "@anthropic-ai/claude-code": "2.1.358"
   }
 }
