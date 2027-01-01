@@ -84,7 +84,7 @@ def test_codespaces_is_opt_in():
 
 def test_license_badge_links_to_the_license_file():
     (badge,) = [b for b in _build(license_id="Apache-2.0")["badges"] if "License" in b]
-    assert "License-Apache-2.0-green" in badge
+    assert "badge/License-Apache--2.0-green.svg" in badge
     assert badge.endswith("(LICENSE)")
 
 
@@ -94,12 +94,18 @@ def test_python_versions_are_bullet_joined():
         for b in _build(language="python", language_versions=["3.12", "3.13"])["badges"]
         if "Python" in b
     ]
-    assert "Python-3.12 • 3.13-blue" in badge
+    assert "badge/Python-3.12%20%E2%80%A2%203.13-blue" in badge
 
 
 def test_ci_badge_points_at_the_detected_workflow():
     (badge,) = [b for b in _build(ci_workflow="rhiza_ci.yml")["badges"] if "CI" in b]
     assert "actions/workflows/rhiza_ci.yml/badge.svg?event=push" in badge
+
+
+def test_template_ref_with_separators_is_escaped():
+    (badge,) = [b for b in _build(template_ref="v1.2.0-rc_1")["badges"] if "rhiza" in b]
+    assert "badge/rhiza-v1.2.0--rc__1-blue" in badge
+    assert "releases/tag/v1.2.0-rc_1" in badge
 
 
 def test_template_ref_badge_links_to_the_upstream_tag():
@@ -227,7 +233,7 @@ def test_main_accepts_every_detection_flag(capsys):
 @pytest.mark.parametrize(
     ("language", "versions", "label", "logo"),
     [
-        ("python", ["3.12", "3.13"], "Python-3.12 • 3.13", "logo=python"),
+        ("python", ["3.12", "3.13"], "Python-3.12%20%E2%80%A2%203.13", "logo=python"),
         ("go", ["1.22"], "Go-1.22", "logo=go"),
         ("rust", ["2021"], "Rust-2021", "logo=rust"),
     ],
