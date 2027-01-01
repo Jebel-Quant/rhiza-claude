@@ -62,8 +62,8 @@ so the pinned tool versions do not bind.
 
 The runner is [`prek`](https://prek.j178.dev/) — a drop-in reimplementation of
 `pre-commit`. The config keeps the `.pre-commit-config.yaml` name and schema, so you
-need nothing installed beyond `uv`; `uvx` fetches prek on first use. Bump hook
-revisions with `uvx prek update`.
+need nothing installed beyond `uv`; `uvx` fetches prek on first use. Dependabot
+bumps the hook revisions; to do it by hand, use `uvx prek update`.
 
 The two you need before opening a PR are `make fmt` and `make test` — a green
 pair locally means a green PR on everything you can reproduce locally.
