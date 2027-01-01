@@ -115,7 +115,8 @@ a script, not your text editing — run it and read the exit code:
 uv run --python 3.12 --no-project python \
     "${CLAUDE_PLUGIN_ROOT}/scripts/resolve_conflicts.py" .
 ```
-It takes the **upstream (theirs)** side of every `<<<<<<< … ======= … >>>>>>>` block:
+It takes the **upstream (theirs)** side of every `<<<<<<< … ======= … >>>>>>>` block in
+the files the lock lists, and leaves markers in any other file alone:
 a rhiza-managed file is the template's to own, so local divergence in one is drift to
 undo, not work to preserve.
 
@@ -126,6 +127,7 @@ undo, not work to preserve.
   applies a reject, because re-deriving where a hunk belongs is exactly the guess that
   corrupts a file. Show it and ask the user; do not stage a half-resolved tree.
 - **2** — a malformed conflict block; **nothing was written**. Stop and report the file.
+- **3** — the lock is missing or lists no files; **nothing was written**. Stop.
 
 Then `git add` the resolved files (step 7's script does this from the lock, so you only
 need to intervene for a file the script listed as outstanding).

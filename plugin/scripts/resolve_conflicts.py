@@ -17,6 +17,9 @@ Scope, deliberately narrow:
 * **Conflict markers are resolved.** Each ``<<<<<<< … ======= … >>>>>>>`` block is
   replaced by its *theirs* section. Nested or malformed blocks are refused rather than
   guessed at.
+* **Only template-owned files are rewritten**, meaning those `.rhiza/template.lock` lists.
+  The sync writes markers into no others, so a marker anywhere else is the repo's own text,
+  such as a document explaining conflicts.
 * **`*.rej` files are reported, never applied.** Re-deriving where an unplaceable hunk
   belongs is exactly the judgement that corrupts files, so this exits non-zero and leaves
   it to a human.
@@ -39,6 +42,7 @@ Exit codes:
   0  no conflicts, or every marker resolved and no rejects remain
   1  `*.rej` files remain — they need a human (the sync cannot create these)
   2  a malformed conflict block was found and nothing was written
+  3  ``.rhiza/template.lock`` is missing or lists no files, so nothing was written
 """
 
 from __future__ import annotations
@@ -51,6 +55,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _rhiza_common import rewrite_text  # noqa: E402
+from _rhiza_lock import lock_path, previously_tracked  # noqa: E402
 
 OURS = "<<<<<<<"
 SEPARATOR = "======="
@@ -59,6 +64,7 @@ THEIRS = ">>>>>>>"
 EXIT_OK = 0
 EXIT_REJECTS_REMAIN = 1
 EXIT_MALFORMED = 2
+EXIT_NO_LOCK = 3
 
 # Binary and vendored trees are never conflict-resolved by hand.
 _SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv"})
@@ -148,12 +154,18 @@ def _walk(target: Path) -> list[Path]:
 
 
 def find_conflicts(target: Path) -> tuple[list[Path], list[Path]]:
-    """Return ``(files_with_markers, reject_files)`` under *target*."""
+    """Return ``(files_with_markers, reject_files)`` under *target*.
+
+    Only files the lock lists count as marked. A reject is reported wherever it is.
+    """
+    managed = previously_tracked(lock_path(target, None))
     marked: list[Path] = []
     rejects: list[Path] = []
     for path in _walk(target):
         if path.suffix == ".rej":
             rejects.append(path)
+            continue
+        if path.relative_to(target) not in managed:
             continue
         try:
             text = path.read_text(encoding="utf-8")
@@ -194,6 +206,16 @@ def resolve(target: Path, *, dry_run: bool = False) -> dict[str, Any]:
     Every file is resolved in memory before any is written, so a malformed block in one
     leaves them all as they were.
     """
+    if not previously_tracked(lock_path(target, None)):
+        return {
+            "resolved": [],
+            "rejects": [],
+            "notes": [
+                "no .rhiza/template.lock listing any files — nothing was written. "
+                "Run the sync first."
+            ],
+            "exit_code": EXIT_NO_LOCK,
+        }
     marked, rejects = find_conflicts(target)
     resolved: list[dict[str, Any]] = []
     rewrites: list[tuple[Path, str]] = []
