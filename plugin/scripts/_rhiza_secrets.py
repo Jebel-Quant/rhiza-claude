@@ -31,8 +31,8 @@ def _check_name(name: Any) -> str:
 
     The name is written into workflow files, so anything else could change what they do.
 
-    >>> _check_name("MOSEK_LICENSE")
-    'MOSEK_LICENSE'
+    >>> _check_name("MOSEKLM_LICENSE")
+    'MOSEKLM_LICENSE'
     >>> _check_name("GITHUB_TOKEN")
     Traceback (most recent call last):
     ValueError: secrets: 'GITHUB_TOKEN' is reserved, GitHub keeps names starting with GITHUB_
@@ -53,8 +53,8 @@ def parse_secrets(value: Any) -> dict[str, str]:
     Raises:
         ValueError: If *value* is not a mapping of secret names to secret names.
 
-    >>> parse_secrets({"RHIZA_SETUP_CREDENTIALS": "MOSEK_LICENSE"})
-    {'RHIZA_SETUP_CREDENTIALS': 'MOSEK_LICENSE'}
+    >>> parse_secrets({"RHIZA_SETUP_CREDENTIALS": "MOSEKLM_LICENSE"})
+    {'RHIZA_SETUP_CREDENTIALS': 'MOSEKLM_LICENSE'}
     >>> parse_secrets(None)
     {}
     """

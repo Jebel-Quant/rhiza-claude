@@ -8,7 +8,7 @@ import _rhiza_secrets as secrets
 import pytest
 from _rhiza_common import SyncError
 
-MAPPING = {"SETUP": "MOSEK_LICENSE"}
+MAPPING = {"SETUP": "MOSEKLM_LICENSE"}
 CALLED = "on:\n  workflow_call:\n    secrets:\n      SETUP:\n        required: false\n"
 
 
@@ -38,7 +38,7 @@ def test_recorded_secrets(tmp_path: Path) -> None:
     assert secrets.recorded_secrets(lock) == {}
     lock.write_text("sha: abc\n", encoding="utf-8")
     assert secrets.recorded_secrets(lock) == {}
-    lock.write_text("secrets:\n  SETUP: MOSEK_LICENSE\n", encoding="utf-8")
+    lock.write_text("secrets:\n  SETUP: MOSEKLM_LICENSE\n", encoding="utf-8")
     assert secrets.recorded_secrets(lock) == MAPPING
     lock.write_text("secrets: broken\n", encoding="utf-8")
     assert secrets.recorded_secrets(lock) == {}
@@ -64,7 +64,7 @@ def test_an_empty_mapping_changes_nothing() -> None:
 
 def test_a_lookup_inside_a_longer_expression_is_renamed() -> None:
     text, _ = secrets.rename_in_text("${{ secrets.SETUP || env.SETUP }}", MAPPING)
-    assert text == "${{ secrets.MOSEK_LICENSE || env.SETUP }}"
+    assert text == "${{ secrets.MOSEKLM_LICENSE || env.SETUP }}"
 
 
 def test_names_can_be_swapped() -> None:
@@ -77,11 +77,11 @@ def test_names_can_be_swapped() -> None:
 def test_a_callable_workflow_takes_both_names(newline: str) -> None:
     called = CALLED.replace("\n", newline)
     text, _ = secrets.rename_in_text(called + "${{ secrets.SETUP }}", MAPPING)
-    declared = "      MOSEK_LICENSE:\n        required: false\n      SETUP:\n".replace(
+    declared = "      MOSEKLM_LICENSE:\n        required: false\n      SETUP:\n".replace(
         "\n", newline
     )
     expected = called.replace(f"      SETUP:{newline}", declared)
-    assert text == expected + "${{ (secrets.MOSEK_LICENSE || secrets.SETUP) }}"
+    assert text == expected + "${{ (secrets.MOSEKLM_LICENSE || secrets.SETUP) }}"
 
 
 def test_a_name_is_declared_once() -> None:
@@ -99,7 +99,7 @@ def test_a_callable_workflow_that_reads_no_mapped_secret_is_unchanged() -> None:
 def test_a_callable_workflow_that_does_not_declare_the_secret_has_no_fallback() -> None:
     called = CALLED.replace("SETUP", "OTHER")
     text, _ = secrets.rename_in_text(called + "${{ secrets.SETUP }}", MAPPING)
-    assert text == called + "${{ secrets.MOSEK_LICENSE }}"
+    assert text == called + "${{ secrets.MOSEKLM_LICENSE }}"
 
 
 def test_only_workflows_are_renamed(tmp_path: Path) -> None:
@@ -114,7 +114,7 @@ def test_only_workflows_are_renamed(tmp_path: Path) -> None:
 
     assert secrets.rename_secrets(tmp_path, files, {**MAPPING, "TYPO": "X"}) == {"TYPO"}
     for name in names:
-        assert (tmp_path / name).read_bytes() == b"x: ${{ secrets.MOSEK_LICENSE }}\r\n"
+        assert (tmp_path / name).read_bytes() == b"x: ${{ secrets.MOSEKLM_LICENSE }}\r\n"
     for name in others:
         assert (tmp_path / name).read_bytes() == line
 

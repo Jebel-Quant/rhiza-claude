@@ -138,7 +138,7 @@ To store one under a name of your own, map it in `.rhiza/template.yml`:
 
 ```yaml
 secrets:
-  RHIZA_SETUP_CREDENTIALS: MOSEK_LICENSE
+  RHIZA_SETUP_CREDENTIALS: MOSEKLM_LICENSE
 ```
 
 The left side is the template's name, the right side the name in your repository's

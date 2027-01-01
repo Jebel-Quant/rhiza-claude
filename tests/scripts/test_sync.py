@@ -759,12 +759,12 @@ def _remap(proj: Repo, *lines: str) -> None:
 
 def test_a_mapping_is_written_into_the_workflows_and_the_lock(make_repo: Any) -> None:
     tmpl = _template(make_repo, {CALLER: _CALLER_TEXT.format("SETUP")})
-    lines = [*_include(".github"), "secrets:", "  SETUP: MOSEK_LICENSE"]
+    lines = [*_include(".github"), "secrets:", "  SETUP: MOSEKLM_LICENSE"]
     proj = _project(make_repo, tmpl, lines)
     assert sync.sync(proj.path, "main") == sync.EXIT_OK
-    assert proj.read(CALLER) == _CALLER_TEXT.format("MOSEK_LICENSE")
+    assert proj.read(CALLER) == _CALLER_TEXT.format("MOSEKLM_LICENSE")
     lock = load_yaml(proj.path / ".rhiza" / "template.lock")
-    assert lock["secrets"] == {"SETUP": "MOSEK_LICENSE"}
+    assert lock["secrets"] == {"SETUP": "MOSEKLM_LICENSE"}
 
 
 def test_without_a_mapping_the_lock_has_no_secrets(make_repo: Any) -> None:
@@ -794,7 +794,7 @@ def test_a_changed_mapping_applies_without_a_template_update(make_repo: Any) -> 
 
 def test_a_mapping_survives_a_template_update(make_repo: Any) -> None:
     tmpl = _template(make_repo, {CALLER: _CALLER_TEXT.format("SETUP")})
-    lines = [*_include(".github"), "secrets:", "  SETUP: MOSEK_LICENSE"]
+    lines = [*_include(".github"), "secrets:", "  SETUP: MOSEKLM_LICENSE"]
     proj = _project(make_repo, tmpl, lines)
     sync.sync(proj.path, "main")
     proj.commit("first sync")
@@ -802,14 +802,14 @@ def test_a_mapping_survives_a_template_update(make_repo: Any) -> None:
     tmpl.write(CALLER, _CALLER_TEXT.format("SETUP") + "      OTHER: ${{ secrets.OTHER }}\n")
     tmpl.commit("v2")
     assert sync.sync(proj.path, "main") == sync.EXIT_OK
-    expected = _CALLER_TEXT.format("MOSEK_LICENSE") + "      OTHER: ${{ secrets.OTHER }}\n"
+    expected = _CALLER_TEXT.format("MOSEKLM_LICENSE") + "      OTHER: ${{ secrets.OTHER }}\n"
     assert proj.read(CALLER) == expected
 
 
 @pytest.mark.parametrize(
     ("entry", "message"),
     [
-        ("  SETPU: MOSEK_LICENSE", "no synced workflow reads: SETPU"),
+        ("  SETPU: MOSEKLM_LICENSE", "no synced workflow reads: SETPU"),
         ("  SETUP: MY-SECRET", "'MY-SECRET' is not a secret name"),
     ],
 )
