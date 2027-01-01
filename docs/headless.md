@@ -161,7 +161,8 @@ py "$RHIZA/resolve_conflicts.py" .
 
 Exit 0 means every marker is resolved. Exit 1 means a `*.rej` file remains and needs a
 human — the sync cannot create those, so one here predates this run. Exit 2 means a
-malformed conflict block and **nothing was written**.
+malformed conflict block and **nothing was written**. Exit 3 means the lock is missing or
+lists no files, and again nothing was written. Only files the lock lists are ever rewritten.
 
 **4. Stage only what the template owns.** Never `git add --all` here. The lock records
 exactly which paths the sync materialized, and this stages precisely that set,

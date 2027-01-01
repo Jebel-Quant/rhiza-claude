@@ -33,6 +33,13 @@ after
 """
 
 
+def _manage(root: Path, *files: str) -> None:
+    """Write a `.rhiza/template.lock` under *root* listing *files* as template-owned."""
+    (root / ".rhiza").mkdir()
+    body = "sha: abc\nfiles:\n" + "".join(f"  - {name}\n" for name in files)
+    (root / ".rhiza" / "template.lock").write_text(body, encoding="utf-8")
+
+
 class TestMalformedConflict:
     """The refusal signal — raised instead of writing a plausible-looking file."""
 
@@ -113,6 +120,7 @@ def test_a_malformed_file_leaves_everything_on_disk_untouched(tmp_path, good_nam
 
     Files are visited in name order, so the valid one is tried on both sides of the bad one.
     """
+    _manage(tmp_path, good_name, "b_bad.txt")
     good = tmp_path / good_name
     good.write_text(CONFLICT, encoding="utf-8")
     bad = tmp_path / "b_bad.txt"
@@ -132,6 +140,7 @@ def test_a_malformed_file_leaves_everything_on_disk_untouched(tmp_path, good_nam
 
 
 def test_resolves_every_marked_file(tmp_path):
+    _manage(tmp_path, "a.txt", "sub/b.txt", "clean.txt")
     (tmp_path / "a.txt").write_text(CONFLICT, encoding="utf-8")
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "b.txt").write_text(CONFLICT, encoding="utf-8")
@@ -145,8 +154,34 @@ def test_resolves_every_marked_file(tmp_path):
     assert (tmp_path / "clean.txt").read_text(encoding="utf-8") == "nothing here\n"
 
 
+def test_a_repo_owned_file_showing_markers_is_left_alone(tmp_path):
+    """A document explaining conflicts is not a conflict."""
+    _manage(tmp_path, "a.txt")
+    (tmp_path / "a.txt").write_text(CONFLICT, encoding="utf-8")
+    (tmp_path / "own.md").write_text(CONFLICT, encoding="utf-8")
+
+    summary = rc.resolve(tmp_path)
+
+    assert summary["exit_code"] == rc.EXIT_OK
+    assert [entry["path"] for entry in summary["resolved"]] == ["a.txt"]
+    assert (tmp_path / "own.md").read_text(encoding="utf-8") == CONFLICT
+
+
+def test_without_a_lock_nothing_is_rewritten(tmp_path):
+    """No lock means no way to tell a managed file from the repo's own."""
+    (tmp_path / "a.txt").write_text(CONFLICT, encoding="utf-8")
+
+    summary = rc.resolve(tmp_path)
+
+    assert summary["exit_code"] == rc.EXIT_NO_LOCK
+    assert summary["resolved"] == []
+    assert any("nothing was written" in note for note in summary["notes"])
+    assert (tmp_path / "a.txt").read_text(encoding="utf-8") == CONFLICT
+
+
 def test_rejects_are_reported_and_never_applied(tmp_path):
     """A .rej holds hunks git could not place; guessing where they go corrupts files."""
+    _manage(tmp_path, "x.txt")
     (tmp_path / "x.txt.rej").write_text(
         "--- a/x.txt\n+++ b/x.txt\n@@ -1 +1 @@\n-a\n+b\n", encoding="utf-8"
     )
@@ -161,6 +196,7 @@ def test_rejects_are_reported_and_never_applied(tmp_path):
 
 def test_markers_are_resolved_even_when_a_reject_also_remains(tmp_path):
     """Partial progress is still progress; the exit code carries the warning."""
+    _manage(tmp_path, "a.txt")
     (tmp_path / "a.txt").write_text(CONFLICT, encoding="utf-8")
     (tmp_path / "b.txt.rej").write_text("hunk\n", encoding="utf-8")
 
@@ -178,6 +214,7 @@ def test_a_reject_is_reported_and_never_deleted(tmp_path):
     reject too would have applied the change twice. `git apply --reject` is gone, so
     that cause is gone — and deleting a reject nobody inspected would now be a guess.
     """
+    _manage(tmp_path, "shared.txt")
     (tmp_path / "shared.txt").write_text(CONFLICT, encoding="utf-8")
     (tmp_path / "shared.txt.rej").write_text(
         "@@ -1,3 +1,3 @@\n-base\n+upstream\n", encoding="utf-8"
@@ -194,6 +231,7 @@ def test_a_reject_is_reported_and_never_deleted(tmp_path):
 
 
 def test_a_clean_tree_says_so(tmp_path):
+    _manage(tmp_path, "a.txt")
     (tmp_path / "a.txt").write_text("fine\n", encoding="utf-8")
     summary = rc.resolve(tmp_path)
     assert summary["exit_code"] == rc.EXIT_OK
@@ -201,6 +239,7 @@ def test_a_clean_tree_says_so(tmp_path):
 
 
 def test_dry_run_writes_nothing(tmp_path):
+    _manage(tmp_path, "a.txt")
     target = tmp_path / "a.txt"
     target.write_text(CONFLICT, encoding="utf-8")
     summary = rc.resolve(tmp_path, dry_run=True)
@@ -211,6 +250,7 @@ def test_dry_run_writes_nothing(tmp_path):
 
 def test_the_git_directory_is_never_walked(tmp_path):
     """Objects and hooks can contain anything; rewriting them would be catastrophic."""
+    _manage(tmp_path, ".git/COMMIT_EDITMSG")
     git = tmp_path / ".git"
     git.mkdir()
     (git / "COMMIT_EDITMSG").write_text(CONFLICT, encoding="utf-8")
@@ -220,6 +260,7 @@ def test_the_git_directory_is_never_walked(tmp_path):
 
 
 def test_binary_files_are_skipped(tmp_path):
+    _manage(tmp_path, "blob.bin")
     (tmp_path / "blob.bin").write_bytes(b"\xff\xfe<<<<<<< not really text\x00")
     assert rc.resolve(tmp_path)["exit_code"] == rc.EXIT_OK
 
@@ -228,24 +269,28 @@ def test_binary_files_are_skipped(tmp_path):
 
 
 def test_main_reports_each_resolution(tmp_path, capsys):
+    _manage(tmp_path, "a.txt")
     (tmp_path / "a.txt").write_text(CONFLICT, encoding="utf-8")
     assert rc.main([str(tmp_path)]) == rc.EXIT_OK
     assert "resolved a.txt: 1 block(s) -> upstream" in capsys.readouterr().out
 
 
 def test_main_exits_1_with_rejects(tmp_path, capsys):
+    _manage(tmp_path, "x")
     (tmp_path / "x.rej").write_text("hunk\n", encoding="utf-8")
     assert rc.main([str(tmp_path)]) == rc.EXIT_REJECTS_REMAIN
     assert "reject   x.rej" in capsys.readouterr().err
 
 
 def test_main_exits_2_on_malformed_input(tmp_path, capsys):
+    _manage(tmp_path, "a.txt")
     (tmp_path / "a.txt").write_text("<<<<<<< ours\nunterminated\n", encoding="utf-8")
     assert rc.main([str(tmp_path)]) == rc.EXIT_MALFORMED
     assert "nothing was written" in capsys.readouterr().err
 
 
 def test_main_json_output(tmp_path, capsys):
+    _manage(tmp_path, "a.txt")
     (tmp_path / "a.txt").write_text(CONFLICT, encoding="utf-8")
     assert rc.main([str(tmp_path), "--json"]) == rc.EXIT_OK
     payload = json.loads(capsys.readouterr().out)
