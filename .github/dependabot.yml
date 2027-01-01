@@ -1,8 +1,6 @@
 version: 2
 updates:
   # Keep the pinned GitHub Actions in .github/workflows/ up to date.
-  # (Dependabot has no ecosystem for hook revisions — use
-  #  `uvx prek update` for .pre-commit-config.yaml.)
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -10,6 +8,22 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+
+  # Keep the hook revisions in .pre-commit-config.yaml up to date. prek reads the same file.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      hooks:
+        patterns: ["*"]
+    ignore:
+      # Held at v1.0.0 on purpose: see the comment in .pre-commit-config.yaml.
+      - dependency-name: "https://github.com/Jebel-Quant/rhiza-hooks"
     commit-message:
       prefix: "chore(deps)"
     labels:

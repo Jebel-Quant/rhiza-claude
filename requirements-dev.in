@@ -25,7 +25,7 @@
 # and commit whatever it changes.
 #
 # The 7 `rev:`-pinned hooks in .pre-commit-config.yaml are already pinned by prek and are
-# not repeated here; bump those with `uvx prek update`.
+# not repeated here; Dependabot bumps those too, and `uvx prek update` does it by hand.
 
 # Hook runner and the two hooks that shell out to uvx.
 prek==0.6.2

@@ -23,7 +23,7 @@ repos:
         args: ['--fix=lf']
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.49.0
+    rev: v0.50.1
     hooks:
       - id: markdownlint
         # A SKILL.md is a prompt, not docs; CHANGELOG is generated. `bundle/` is
@@ -32,7 +32,7 @@ repos:
         args: ["--disable", "MD013", "MD041"]
 
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 0.37.4
+    rev: 0.40.0
     hooks:
       - id: check-github-workflows
         args: ["--verbose"]
@@ -45,14 +45,14 @@ repos:
       - id: actionlint
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.20
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: [--fix]
       - id: ruff-format
 
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.21.2
+    rev: v8.30.1
     hooks:
       - id: gitleaks
 
@@ -224,6 +224,8 @@ repos:
   #     script /rhiza:docs runs inside someone else's repo. The hook only helps
   #     repos that adopt rhiza-hooks, so it cannot replace it.
   - repo: https://github.com/Jebel-Quant/rhiza-hooks
+    # Held here, and ignored in .github/dependabot.yml. By v1.3.2 the hook skips any
+    # Makefile with a catch-all `%:` rule, which ours has, and v2.0.0 removes it.
     rev: v1.0.0
     hooks:
       # Net-new: nothing here checked that a make target invoked by CI exists.
