@@ -48,8 +48,8 @@ jobs:
       # PR red, rather than an unrelated one.
       - name: Install the Claude Code CLI
         run: |
-          npm ci --prefix .github/claude-cli
-          echo "$GITHUB_WORKSPACE/.github/claude-cli/node_modules/.bin" >> "$GITHUB_PATH"
+          npm ci --prefix tools/claude-cli
+          echo "$GITHUB_WORKSPACE/tools/claude-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       # Two manifests, two validations, and both are needed. `validate .` reads the
       # *marketplace* manifest at the repo root; `validate ./plugin` reads the plugin's own.

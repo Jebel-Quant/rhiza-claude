@@ -32,7 +32,7 @@ updates:
   # Keep the Claude Code CLI that plugin.yml's smoke test installs up to date. It is
   # pinned by the lockfile beside it; nothing here ships with the plugin.
   - package-ecosystem: npm
-    directory: /.github/claude-cli
+    directory: /tools/claude-cli
     schedule:
       interval: weekly
     groups:
