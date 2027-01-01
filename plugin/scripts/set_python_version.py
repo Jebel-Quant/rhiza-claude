@@ -52,6 +52,24 @@ def _classifiers_span(lines: list[str], header: int, end: int) -> tuple[int, int
     return None
 
 
+def _array_entries(text: str) -> list[str]:
+    """Return the strings of the TOML array *text*, each escaped for double quotes.
+
+    Comments are skipped:
+
+    >>> _array_entries("['A :: B', 'C :: D']  # 'E :: F'")
+    ['A :: B', 'C :: D']
+    """
+    entries: list[str] = []
+    for match in re.finditer(r""""((?:\\.|[^"\\])*)"|'([^']*)'|#.*""", text):
+        basic, literal = match.groups()
+        if basic is not None:
+            entries.append(basic)
+        elif literal is not None:
+            entries.append(literal.replace("\\", "\\\\").replace('"', '\\"'))
+    return entries
+
+
 def _classifiers_block(classifiers: list[str]) -> list[str]:
     """Render a ``classifiers = [...]`` array as the lines it occupies."""
     return ["classifiers = ["] + [f'    "{c}",' for c in classifiers] + ["]"]
@@ -86,9 +104,7 @@ def _apply_classifiers(lines: list[str], header: int, end: int, wanted: list[str
 
     start, stop = span
     span_text = "\n".join(lines[start : stop + 1])
-    entries = re.finditer(r""""((?:\\.|[^"\\])*)"|'[^']*'|#.*""", span_text)
-    existing = [m[1] for m in entries if m[1] is not None]
-    kept = [entry for entry in existing if not _PY_CLASSIFIER.match(entry)]
+    kept = [entry for entry in _array_entries(span_text) if not _PY_CLASSIFIER.match(entry)]
     # `dict.fromkeys` dedupes while preserving first-seen order.
     rebuilt = _classifiers_block(list(dict.fromkeys([*kept, *wanted])))
     if rebuilt == lines[start : stop + 1]:

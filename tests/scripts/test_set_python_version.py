@@ -177,10 +177,28 @@ def test_apply_keeps_a_classifier_holding_an_escaped_quote():
     assert tomllib.loads(out)["project"]["classifiers"][:2] == ['A "B" C', "Typing :: Typed"]
 
 
-def test_apply_keeps_a_double_quoted_entry_after_a_literal_string_holding_a_hash():
+def test_apply_handles_single_quoted_classifiers():
+    text = (
+        "[project]\nclassifiers = [\n"
+        "    'Topic :: Software Development',\n"
+        "    'Programming Language :: Python :: 3.9',\n"
+        '    "Typing :: Typed",\n'
+        "    'A \"B\" \\C',\n"
+        "]\n"
+    )
+    out, _ = sp.apply_python_metadata(text, "3.12")
+    assert tomllib.loads(out)["project"]["classifiers"] == [
+        "Topic :: Software Development",
+        "Typing :: Typed",
+        'A "B" \\C',
+        *sp.python_version_classifiers("3.12"),
+    ]
+
+
+def test_apply_keeps_the_entries_around_a_hash_in_a_literal_string():
     text = "[project]\nclassifiers = ['A :: B#', \"Typing :: Typed\"]\n"
     out, _ = sp.apply_python_metadata(text, "3.12")
-    assert tomllib.loads(out)["project"]["classifiers"][0] == "Typing :: Typed"
+    assert tomllib.loads(out)["project"]["classifiers"][:2] == ["A :: B#", "Typing :: Typed"]
 
 
 # --- set_python_version() end to end ----------------------------------------
