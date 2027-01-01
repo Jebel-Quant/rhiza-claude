@@ -330,10 +330,9 @@ def test_e2e_update_stages_only_template_files(synced_repo_copy):
     reformat of `src/` into a template bump PR.
     """
     repo = synced_repo_copy
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "chore: apply sync")
 
-    # Now: a template file changes upstream-style, and the repo's own source changes.
+    # The fixture has already committed the sync. Now: a template file changes
+    # upstream-style, and the repo's own source changes.
     (repo / "ruff.toml").write_text('target-version = "py312"\n', encoding="utf-8")
     (repo / "src" / "widget" / "main.py").write_text(
         '"""Entry point for widget."""\n\n\ndef greeting() -> str:\n'
