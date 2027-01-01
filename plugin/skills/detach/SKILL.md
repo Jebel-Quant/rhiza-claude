@@ -55,6 +55,9 @@ uv run --python 3.12 --no-project python "${CLAUDE_PLUGIN_ROOT}/scripts/detach.p
   summary (files removed / skipped / empty dirs removed / errors).
 - The script exits **0 on success or a clean no-op, 1 if any deletion failed**. If it
   exited 1, surface the error lines.
+- It also exits 1, **having deleted nothing**, if the lock lists a path outside the
+  repository. Sync never writes one, so show the user the entries and let them decide;
+  don't edit the lock yourself.
 - If it reported `No lock file found` or `Nothing to detach`, the repo wasn't
   rhiza-managed — say so; it's not an error.
 - Afterwards, point the user at the printed next steps: review with `git status` /

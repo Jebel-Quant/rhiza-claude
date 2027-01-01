@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import detach
+import pytest
 
 
 def _write_lock(repo, body: str):
@@ -192,6 +193,24 @@ def test_detach_reports_delete_errors(tmp_path):
     _write_lock(tmp_path, "files:\n  - somedir\n")
     (tmp_path / "somedir").mkdir()  # listed as a file but is a dir → delete error
     assert detach.detach(tmp_path, force=True) == 1
+
+
+@pytest.mark.parametrize("form", ["parent", "absolute"])
+def test_a_lock_naming_a_path_outside_the_repo_deletes_nothing(tmp_path, capsys, form):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("precious", encoding="utf-8")
+    entry = "../outside.txt" if form == "parent" else outside.as_posix()
+    repo = _make_repo(tmp_path / "repo", ["managed.txt"])
+    _write_lock(repo, f"files:\n- managed.txt\n- {entry}\n")
+
+    assert detach.detach(repo, force=True) == 1
+
+    assert outside.read_text(encoding="utf-8") == "precious"
+    assert (repo / "managed.txt").exists()
+    assert (repo / ".rhiza" / "template.lock").exists()
+    err = capsys.readouterr().err
+    assert entry in err
+    assert "Nothing was deleted" in err
 
 
 def test_detach_lock_unlink_oserror(tmp_path, monkeypatch):
