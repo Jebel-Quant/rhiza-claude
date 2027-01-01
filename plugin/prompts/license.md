@@ -56,6 +56,7 @@ were set (or cleared, for `none`). If it exited 3, say the existing `LICENSE` wa
 left untouched and offer to re-run with `--force`.
 
 **No `License ::` trove classifier.** The script writes the PEP 639 SPDX `license`
-field and never a classifier, and neither should you — see the note at the end of
+field, removes any `License ::` classifier already there (build backends reject the
+two together), and never writes one. Neither should you — see the note at the end of
 `plugin/prompts/skeleton.md` for why the template's stale assertion is not a reason to add
 one.

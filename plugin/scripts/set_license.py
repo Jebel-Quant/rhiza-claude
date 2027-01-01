@@ -30,12 +30,19 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _rhiza_common import rewrite_text  # noqa: E402
-from _rhiza_toml import rejoin, require_table, table_end, value_end  # noqa: E402
+from _rhiza_toml import rejoin, require_table, table_end, table_span, value_end  # noqa: E402
 
 DEFAULT_LICENSE = "none"
 # Full-text license templates (`<SPDX id>.txt`, with `{year}`/`{holder}` fills).
 _LICENSES_DIR = Path(__file__).resolve().parent / "licenses"
 _NEEDS_FORCE = 3
+
+# A `License :: …` entry of a classifiers array, with the comma that follows it.
+_LICENSE_CLASSIFIER = r"""(?:"License ::[^"\n]*"|'License ::[^'\n]*')(?:\s*,)?[ \t]*"""
+# The same entry alone on its line, where the whole line goes, comment included.
+_LICENSE_CLASSIFIER_LINE = re.compile(
+    rf"^[ \t]*{_LICENSE_CLASSIFIER}(?:#.*)?\n(?!\s*,)", re.MULTILINE
+)
 
 
 def bundled_licenses() -> list[str]:
@@ -66,18 +73,59 @@ def _strip_keys(lines: list[str], header: int, end: int, key: re.Pattern[str]) -
     return [line for i, line in enumerate(lines) if i not in dropped]
 
 
+def _drop_table(lines: list[str], name: str) -> list[str]:
+    """Return *lines* without the ``[name]`` table, if there is one.
+
+    Blank lines and comments just above the next header stay, as they belong to it.
+
+    >>> lines = ["[project]", "", "[project.license]", 'text = "MIT"', "", "[tool]"]
+    >>> _drop_table(lines, "project.license")
+    ['[project]', '', '[tool]']
+    """
+    span = table_span(lines, name)
+    if span is None:
+        return lines
+    start, end = span
+    while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip()[0] == "#"):
+        end -= 1
+    if start and not lines[start - 1].strip():
+        start -= 1
+    return lines[:start] + lines[end:]
+
+
+def _drop_license_classifiers(lines: list[str], header: int, end: int) -> list[str]:
+    """Return *lines* without the ``License ::`` entries of the table's classifiers.
+
+    Build backends reject them beside an SPDX ``license``. Other entries are untouched.
+
+    >>> entry = 'classifiers = ["License :: OSI Approved :: MIT License", "Typing :: Typed"]'
+    >>> _drop_license_classifiers(["[project]", entry], 0, 2)
+    ['[project]', 'classifiers = ["Typing :: Typed"]']
+    """
+    for i in range(header + 1, end):
+        if re.match(r"\s*classifiers\s*=", lines[i]):
+            stop = value_end(lines, i, end) + 1
+            array = _LICENSE_CLASSIFIER_LINE.sub("", "\n".join(lines[i:stop]))
+            array = re.sub(_LICENSE_CLASSIFIER, "", array)
+            return [*lines[:i], *array.split("\n"), *lines[stop:]]
+    return lines
+
+
 def set_license_metadata(text: str, license_id: str) -> tuple[str, bool]:
     """Force-set (or clear) SPDX ``license``/``license-files`` in ``[project]``.
 
-    Removes any existing ``license``/``license-files`` lines, then — unless
-    *license_id* is ``none`` — reinserts them (the PEP 639 expression field, never
-    a deprecated ``License ::`` trove classifier). Returns ``(new_text, changed)``.
+    Removes any existing ``license``/``license-files``, dotted keys and a
+    ``[project.license]`` table included, then — unless *license_id* is ``none`` —
+    reinserts them (the PEP 639 expression field, never a deprecated ``License ::``
+    trove classifier) and removes the ``License ::`` classifiers it supersedes.
+    Returns ``(new_text, changed)``.
     """
-    lines = text.splitlines()
+    lines = _drop_table(text.splitlines(), "project.license")
     header, end = require_table(lines, "project", "pyproject.toml")
-    kept = _strip_keys(lines, header, end, re.compile(r"^\s*license(-files)?\s*="))
+    kept = _strip_keys(lines, header, end, re.compile(r"^\s*license(-files)?\s*[=.]"))
     if license_id != DEFAULT_LICENSE:
-        header, _ = require_table(kept, "project", "pyproject.toml")
+        header, end = require_table(kept, "project", "pyproject.toml")
+        kept = _drop_license_classifiers(kept, header, end)
         kept[header + 1 : header + 1] = [
             f'license = "{license_id}"',
             'license-files = ["LICENSE"]',
@@ -91,15 +139,15 @@ def set_cargo_license_metadata(text: str, license_id: str) -> tuple[str, bool]:
 
     Cargo's manifest has no ``license-files`` array — the SPDX expression goes in
     ``license``, and ``license-file`` is the escape hatch for a licence with no SPDX
-    id. Both are removed first, then ``license`` is reinserted unless *license_id* is
-    ``none``: leaving a stale ``license-file`` pointing at a replaced LICENSE would
-    make ``cargo publish`` describe the wrong terms.
+    id. Both are removed first, ``license.workspace = true`` included, then ``license``
+    is reinserted unless *license_id* is ``none``: leaving a stale ``license-file``
+    pointing at a replaced LICENSE would make ``cargo publish`` describe the wrong terms.
 
     Returns ``(new_text, changed)``.
     """
-    lines = text.splitlines()
+    lines = _drop_table(text.splitlines(), "package.license")
     header, end = require_table(lines, "package", "Cargo.toml")
-    kept = _strip_keys(lines, header, end, re.compile(r"^\s*license(-file)?\s*="))
+    kept = _strip_keys(lines, header, end, re.compile(r"^\s*license(-file)?\s*[=.]"))
     if license_id != DEFAULT_LICENSE:
         # Appended to the end of the table, not under the header, so repeated runs
         # leave `name`/`version` where cargo put them instead of walking them down.
