@@ -24,6 +24,7 @@ lists a path outside the repository — in which case nothing is deleted.
 from __future__ import annotations
 
 import argparse
+import os
 import stat
 import sys
 from pathlib import Path
@@ -49,7 +50,7 @@ def _confirm(files_to_remove: list[Path], target: Path) -> bool:
     """Show the deletion list and ask for confirmation; False cancels."""
     _info("This will remove the following files from your repository:")
     for file_path in sorted(files_to_remove):
-        if (target / file_path).exists():
+        if os.path.lexists(target / file_path):
             _info(f"  - {file_path}")
     try:
         response = input("\nAre you sure you want to proceed? [y/N]: ").strip().lower()
@@ -68,7 +69,8 @@ def _remove_files(files_to_remove: list[Path], target: Path) -> tuple[int, int, 
     removed = skipped = errors = 0
     for file_path in sorted(files_to_remove):
         full_path = target / file_path
-        if not full_path.exists():
+        # `lexists`, because `exists` is false for a dangling symlink, which must go too.
+        if not os.path.lexists(full_path):
             skipped += 1
             continue
         try:
@@ -76,9 +78,11 @@ def _remove_files(files_to_remove: list[Path], target: Path) -> tuple[int, int, 
             _info(f"[DEL] {file_path}")
             removed += 1
         except PermissionError:
-            # A read-only file must be made writable before it can be deleted.
+            # A read-only file must be made writable before it can be deleted. Not through
+            # a symlink, though: that would change the file it points to.
             try:
-                full_path.chmod(full_path.stat().st_mode | stat.S_IWRITE)
+                if not full_path.is_symlink():
+                    full_path.chmod(full_path.stat().st_mode | stat.S_IWRITE)
                 full_path.unlink()
                 _info(f"[DEL] {file_path}")
                 removed += 1
@@ -151,7 +155,19 @@ def _report_outcome(errors: int) -> int:
     return 0
 
 
-def _managed_files(lock_file: Path) -> list[Path] | None:
+def _leaves_repo(entry: str, target: Path) -> bool:
+    """Would deleting *entry* touch something outside *target*, by its text or a symlink?
+
+    Only the parent is resolved. An entry that is itself a symlink is safe wherever it
+    points, because deleting it removes the link and not the file behind it.
+    """
+    if escapes_root(entry):
+        return True
+    parent = Path(os.path.realpath((target / entry).parent))
+    return not parent.is_relative_to(os.path.realpath(target))
+
+
+def _managed_files(lock_file: Path, target: Path) -> list[Path] | None:
     """Return the files the lock records, or ``None``, after saying why, if it can't be used."""
     try:
         lock = load_yaml(lock_file)
@@ -159,7 +175,7 @@ def _managed_files(lock_file: Path) -> list[Path] | None:
         _error(f"Failed to read template.lock: {exc}")
         return None
     entries = [str(f) for f in (lock.get("files") or [])]
-    escaping = [entry for entry in entries if escapes_root(entry)]
+    escaping = [entry for entry in entries if _leaves_repo(entry, target)]
     if escaping:
         _error(f"{LOCK_REL} lists paths outside the repository: {', '.join(escaping)}")
         _error("Nothing was deleted. Remove those entries from the lock, then run detach again.")
@@ -178,7 +194,7 @@ def detach(target: Path, *, force: bool) -> int:
         _info("Nothing to detach. This repository may not have Rhiza templates synced.")
         return 0
 
-    files_to_remove = _managed_files(lock_file)
+    files_to_remove = _managed_files(lock_file, target)
     if files_to_remove is None:
         return 1
     if not files_to_remove:
