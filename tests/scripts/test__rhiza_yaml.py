@@ -60,6 +60,13 @@ def test_dumps_yaml_layout_and_roundtrip():
     assert yp.parse_subset(text) == lock  # round-trips through the subset parser
 
 
+def test_dumps_yaml_flat_mapping_roundtrip():
+    lock = {"secrets": {"A": "B", "C": "true"}, "none": {}, "strategy": "merge"}
+    text = y.dumps_yaml(lock)
+    assert text == "secrets:\n  A: B\n  C: 'true'\nnone: {}\nstrategy: merge\n"
+    assert yp.parse_subset(text) == lock
+
+
 def test_dumps_yaml_empty_dict():
     assert y.dumps_yaml({}) == ""
 

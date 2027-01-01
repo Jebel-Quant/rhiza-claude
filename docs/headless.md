@@ -133,6 +133,24 @@ same GitHub Action directory. Directories that block a template file are never r
 replaced; move or exclude those paths first. The flag is deliberately opt-in and applies
 to every reported file conflict in that sync.
 
+**Your own secret names.** The template's workflows read their secrets under fixed names.
+To store one under a name of your own, map it in `.rhiza/template.yml`:
+
+```yaml
+secrets:
+  RHIZA_SETUP_CREDENTIALS: MOSEKLM_LICENSE
+```
+
+The left side is the template's name, the right side the name in your repository's
+settings. Only names belong here, never a secret's value. The sync writes your names into
+the workflows and records the mapping in the lock, so changing it takes effect on the next
+sync, also without a new template version. Exit 2 means a name GitHub doesn't accept, or
+one on the left that no synced workflow reads.
+
+A workflow that can also be called by another one, such as `rhiza_release.yml`, still
+receives the secret under the template's name. It looks for your name first and the
+template's second.
+
 **3. Resolve conflicts, on exit 1 only.** Take the upstream side of every marker — a
 rhiza-managed file is the template's to own, so local divergence in one is drift to
 undo, not work to preserve:

@@ -38,6 +38,7 @@ from _validate_fields import (  # noqa: E402
     validate_optional_fields,
     validate_repository_format,
     validate_required_fields,
+    validate_secrets_field,
     validate_string_list,
 )
 from _validate_log import Log  # noqa: E402
@@ -141,6 +142,8 @@ def _validate_config_fields(log: Log, config: dict[str, Any]) -> bool:
     if config.get("include") and not validate_string_list(
         log, config, "include", "include: ['.github', '.gitignore']"
     ):
+        passed = False
+    if not validate_secrets_field(log, config):
         passed = False
     validate_optional_fields(log, config)
     return passed

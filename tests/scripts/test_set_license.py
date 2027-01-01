@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 import tomllib
 
@@ -389,7 +390,9 @@ def test_e2e_both_manifests_are_visited_so_they_cannot_disagree(rust_crate, tmp_
         encoding="utf-8",
     )
 
-    summary = sl.set_license(repo, license_id="MIT", holder="jebel-quant", year="2026", force=True)
+    # The fixture's LICENSE carries the current year; any other would count as a change.
+    year = str(datetime.date.today().year)
+    summary = sl.set_license(repo, license_id="MIT", holder="jebel-quant", year=year, force=True)
 
     assert set(summary["modified"]) == {"pyproject.toml", "Cargo.toml"}
     cargo, pyproject = (
