@@ -194,6 +194,7 @@ def _lock_identity(lock: dict[str, Any]) -> tuple[Any, ...]:
         as_list(lock.get("exclude")),
         as_list(lock.get("templates")),
         as_list(lock.get("files")),
+        lock.get("secrets") or {},
         str(lock.get("strategy", "")),
     )
 
@@ -211,6 +212,8 @@ def build_lock(sha: str, template: Template, files: list[str], synced_at: str) -
     }
     if template.profiles:
         lock["profiles"] = template.profiles
+    if template.secrets:
+        lock["secrets"] = template.secrets
     lock["files"] = files
     lock["synced_at"] = synced_at
     lock["strategy"] = "merge"

@@ -169,6 +169,7 @@ def test_parse_template_file(tmp_path, monkeypatch):
 def test_config_fields_templates_include_invalid():
     lg = log()
     assert v._validate_config_fields(lg, {"repository": "a/b", "templates": "x"}) is False
+    assert v._validate_config_fields(lg, {"repository": "a/b", "secrets": "x"}) is False
     lg2 = log()
     assert v._validate_config_fields(lg2, {"repository": "a/b", "include": "x"}) is False
 

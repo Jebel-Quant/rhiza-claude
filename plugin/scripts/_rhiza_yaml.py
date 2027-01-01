@@ -28,7 +28,7 @@ What parity guarantees: for a well-formed mapping document, both readers return 
 data. For a malformed one they differ by design — this parser is lenient, PyYAML is
 strict — but both fail as `ValueError`, the error every caller guards against.
 
-`dump_yaml` emits the flat top-level scalar/sequence subset the lock file uses,
+`dump_yaml` emits the top-level scalar/sequence/flat-mapping subset the lock file uses,
 matching PyYAML's `default_flow_style=False, sort_keys=False` layout (zero-indent
 list items, `[]` for empty lists, single-quoted values where a bare token would
 be re-read as a non-string) so a lock this module writes round-trips through all
@@ -164,10 +164,9 @@ def load_yaml(path: Path) -> dict[str, Any]:
 def dump_yaml(data: dict[str, Any], path: Path) -> None:
     """Write *data* to *path* as YAML, matching PyYAML's block layout.
 
-    Only the flat subset the lock file uses is supported: top-level keys whose
-    values are scalars, ``None``, or lists of scalars. Nested mappings are not
-    emitted (the lock has none). The output re-reads identically via this
-    parser, PyYAML, and the rhiza CLI.
+    Only the subset the lock file uses is supported: top-level keys whose values are
+    scalars, ``None``, lists of scalars, or flat mappings of scalars. The output re-reads
+    identically via this parser, PyYAML, and the rhiza CLI.
     """
     path.write_text(dumps_yaml(data), encoding="utf-8")
 
@@ -182,6 +181,9 @@ def dumps_yaml(data: dict[str, Any]) -> str:
             else:
                 lines.append(f"{key}:")
                 lines.extend(f"- {_emit_scalar(item)}" for item in value)
+        elif isinstance(value, dict):
+            lines.append(f"{key}:" if value else f"{key}: {{}}")
+            lines.extend(f"  {name}: {_emit_scalar(item)}" for name, item in value.items())
         else:
             lines.append(f"{key}: {_emit_scalar(value)}")
     return "\n".join(lines) + "\n" if lines else ""

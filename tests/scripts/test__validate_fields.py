@@ -118,6 +118,16 @@ def test_string_list_pluralises_its_count(capsys):
 # --- optional fields: warnings only ------------------------------------------
 
 
+def test_secrets_field(capsys):
+    lg = log()
+    assert vf.validate_secrets_field(lg, {}) is True
+    assert vf.validate_secrets_field(lg, {"secrets": {"A": "B"}}) is True
+    captured = capsys.readouterr()
+    assert "secret A is read from B" in captured.out + captured.err
+    assert vf.validate_secrets_field(lg, {"secrets": ["A"]}) is False
+    assert "must map the template's secret names to yours" in lg.errors[0]
+
+
 def test_branch_field():
     vf._validate_branch_field(log(), {})  # absent → no-op
     lg = log()

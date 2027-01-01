@@ -58,6 +58,7 @@ from _rhiza_lock import (  # noqa: E402
 from _rhiza_lock import (
     lock_path as resolve_lock_path,
 )
+from _rhiza_secrets import recorded_secrets, rename_secrets, require_used  # noqa: E402
 from _rhiza_snapshot import (  # noqa: E402
     clone_template,
     copy_files,
@@ -90,12 +91,14 @@ def _merge_with_base(
     include_paths: list[str],
     excludes: set[str],
     path_map: dict[str, str],
+    base_secrets: dict[str, str],
 ) -> bool:
     """Materialise the base snapshot and three-way merge base->upstream into *target*."""
     base_clone = Path(tempfile.mkdtemp())
     try:
         git.clone(ctx, git_url, base_clone, include_paths, sha=base_sha)
-        prepare_snapshot(base_clone, include_paths, excludes, base_snapshot, path_map)
+        base_files = prepare_snapshot(base_clone, include_paths, excludes, base_snapshot, path_map)
+        rename_secrets(base_snapshot, base_files, base_secrets)
     except (subprocess.CalledProcessError, OSError):
         log("Could not check out base commit — treating all files as new")
     finally:
@@ -147,6 +150,7 @@ def _run_merge(
                 include_paths,
                 excludes,
                 path_map,
+                recorded_secrets(lock_path),
             )
         else:
             log("First sync — copying all template files")
@@ -230,6 +234,7 @@ def sync(target: Path, branch: str, adopt_unmanaged: bool = False) -> int:
         template_files = prepare_snapshot(
             upstream_dir, include_paths, excludes, upstream_snapshot, path_map
         )
+        require_used(rename_secrets(upstream_snapshot, template_files, template.secrets))
         log(f"Upstream: {len(template_files)} file(s) to consider")
         conflicts = unmanaged_conflicts(target, template_files, previously_tracked(lock_path))
         if conflicts:

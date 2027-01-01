@@ -6,7 +6,8 @@ differently. Structure asks about the repo on disk; this asks about the config t
 wrote, where the division that matters is **fatal versus advisory**:
 
 - :func:`validate_configuration_mode`, :func:`validate_required_fields`,
-  :func:`validate_repository_format` and :func:`validate_string_list` return a verdict.
+  :func:`validate_repository_format`, :func:`validate_string_list` and
+  :func:`validate_secrets_field` return a verdict.
   Without a selection mode or a `repository`, the sync has nothing to do.
 - :func:`validate_optional_fields` returns nothing at all. A malformed `template-host` is
   worth saying out loud, but it must not stop a sync that would otherwise work.
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_secrets import parse_secrets  # noqa: E402
 from _validate_log import Log  # noqa: E402
 from _validate_structure import VALIDATORS  # noqa: E402
 
@@ -163,6 +165,19 @@ def _log_entries(log: Log, field: str, values: list[Any]) -> None:
             log.warning(f"{field} entry should be a string, got {type(item).__name__}: {item}")
         else:
             log.info(f"  - {item}")
+
+
+def validate_secrets_field(log: Log, config: dict[str, Any]) -> bool:
+    """Check that `secrets` maps secret names to secret names, as the sync will require."""
+    log.debug("Validating secrets field")
+    try:
+        secrets = parse_secrets(config.get("secrets"))
+    except ValueError as exc:
+        log.error(str(exc))
+        return False
+    for theirs, ours in secrets.items():
+        log.success(f"secret {theirs} is read from {ours}")
+    return True
 
 
 def _validate_branch_field(log: Log, config: dict[str, Any]) -> None:

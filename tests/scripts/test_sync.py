@@ -744,6 +744,86 @@ def test_main_runtime_error(
     assert "error: weird" in capsys.readouterr().err
 
 
+# --- secrets: the repo's own names ---------------------------------------------
+
+CALLER = ".github/workflows/ci.yml"
+_CALLER_TEXT = "jobs:\n  ci:\n    secrets:\n      SETUP: ${{{{ secrets.{} }}}}\n"
+
+
+def _remap(proj: Repo, *lines: str) -> None:
+    """Replace the project's ``secrets:`` block with *lines* and commit."""
+    body = proj.read(".rhiza/template.yml").split("secrets:")[0]
+    proj.write(".rhiza/template.yml", body + "".join(f"{line}\n" for line in lines))
+    proj.commit("change the secret names")
+
+
+def test_a_mapping_is_written_into_the_workflows_and_the_lock(make_repo: Any) -> None:
+    tmpl = _template(make_repo, {CALLER: _CALLER_TEXT.format("SETUP")})
+    lines = [*_include(".github"), "secrets:", "  SETUP: MOSEK_LICENSE"]
+    proj = _project(make_repo, tmpl, lines)
+    assert sync.sync(proj.path, "main") == sync.EXIT_OK
+    assert proj.read(CALLER) == _CALLER_TEXT.format("MOSEK_LICENSE")
+    lock = load_yaml(proj.path / ".rhiza" / "template.lock")
+    assert lock["secrets"] == {"SETUP": "MOSEK_LICENSE"}
+
+
+def test_without_a_mapping_the_lock_has_no_secrets(make_repo: Any) -> None:
+    _, proj = _first_synced(make_repo, {CALLER: _CALLER_TEXT.format("SETUP")}, [".github"])
+    assert proj.read(CALLER) == _CALLER_TEXT.format("SETUP")
+    assert "secrets" not in load_yaml(proj.path / ".rhiza" / "template.lock")
+
+
+def test_a_changed_mapping_applies_without_a_template_update(make_repo: Any) -> None:
+    # Each step syncs the same template commit, and keeps a local edit made on the way.
+    body = _CALLER_TEXT + "".join(f"# line {n}\n" for n in range(20))
+    _, proj = _first_synced(make_repo, {CALLER: body.format("SETUP")}, [".github"])
+    proj.write(CALLER, body.format("SETUP") + "# local\n")
+    proj.commit("local edit")
+    for lines, name in (
+        (["secrets:", "  SETUP: FIRST"], "FIRST"),
+        (["secrets:", "  SETUP: SECOND"], "SECOND"),
+        ([], "SETUP"),
+    ):
+        _remap(proj, *lines)
+        assert sync.sync(proj.path, "main") == sync.EXIT_OK
+        assert proj.read(CALLER) == body.format(name) + "# local\n"
+        lock = load_yaml(proj.path / ".rhiza" / "template.lock")
+        assert lock.get("secrets") == ({"SETUP": name} if lines else None)
+        proj.commit("sync")
+
+
+def test_a_mapping_survives_a_template_update(make_repo: Any) -> None:
+    tmpl = _template(make_repo, {CALLER: _CALLER_TEXT.format("SETUP")})
+    lines = [*_include(".github"), "secrets:", "  SETUP: MOSEK_LICENSE"]
+    proj = _project(make_repo, tmpl, lines)
+    sync.sync(proj.path, "main")
+    proj.commit("first sync")
+    # The update touches the renamed line's neighbour, where an unrenamed base would conflict.
+    tmpl.write(CALLER, _CALLER_TEXT.format("SETUP") + "      OTHER: ${{ secrets.OTHER }}\n")
+    tmpl.commit("v2")
+    assert sync.sync(proj.path, "main") == sync.EXIT_OK
+    expected = _CALLER_TEXT.format("MOSEK_LICENSE") + "      OTHER: ${{ secrets.OTHER }}\n"
+    assert proj.read(CALLER) == expected
+
+
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        ("  SETPU: MOSEK_LICENSE", "no synced workflow reads: SETPU"),
+        ("  SETUP: MY-SECRET", "'MY-SECRET' is not a secret name"),
+    ],
+)
+def test_a_bad_mapping_stops_the_sync_before_it_writes(
+    make_repo: Any, capsys: pytest.CaptureFixture[str], entry: str, message: str
+) -> None:
+    tmpl = _template(make_repo, {CALLER: _CALLER_TEXT.format("SETUP")})
+    proj = _project(make_repo, tmpl, [*_include(".github"), "secrets:", entry])
+    assert sync.main([str(proj.path)]) == sync.EXIT_ERROR
+    assert message in capsys.readouterr().err
+    assert not proj.exists(CALLER)
+    assert not proj.exists(".rhiza/template.lock")
+
+
 # --- base snapshot clone failure ----------------------------------------------
 
 
@@ -761,7 +841,7 @@ def test_merge_with_base_tolerates_clone_failure(
     base_snapshot = tmp_path / "base"
     base_snapshot.mkdir()
     clean = sync._merge_with_base(
-        ctx, tmp_path, tmp_path, "deadbeef", base_snapshot, "/url", [], set(), {}
+        ctx, tmp_path, tmp_path, "deadbeef", base_snapshot, "/url", [], set(), {}, {}
     )
     assert clean is True
     assert "Could not check out base commit" in capsys.readouterr().err

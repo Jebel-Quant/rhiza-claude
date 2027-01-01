@@ -14,6 +14,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _rhiza_common import SyncError, has_drive_letter  # noqa: E402
+from _rhiza_secrets import parse_secrets  # noqa: E402
 from _rhiza_yaml import as_list, load_yaml  # noqa: E402
 
 _DEFAULT_BUNDLES_PATH = ".rhiza/template-bundles.yml"
@@ -31,6 +32,7 @@ class Template:
     templates: list[str] = field(default_factory=list)
     profiles: list[str] = field(default_factory=list)
     bundles_path: str = _DEFAULT_BUNDLES_PATH
+    secrets: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> Template:
@@ -46,6 +48,7 @@ class Template:
             templates=as_list(config.get("templates")),
             profiles=as_list(config.get("profiles")),
             bundles_path=str(config.get("template-bundles-path", _DEFAULT_BUNDLES_PATH)),
+            secrets=parse_secrets(config.get("secrets")),
         )
 
     @property
@@ -137,7 +140,10 @@ def load_template(target: Path, template_file: Path) -> Template:
     except (OSError, ValueError) as exc:
         raise SyncError(f"Could not read {template_file}: {exc}") from exc
 
-    template = Template.from_config(config)
+    try:
+        template = Template.from_config(config)
+    except ValueError as exc:
+        raise SyncError(f"Invalid {template_file.name}: {exc}") from exc
     if not template.repository:
         raise SyncError("template-repository is required in template.yml")
     if not template.templates and not template.include and not template.profiles:
