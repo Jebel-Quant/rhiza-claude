@@ -4,7 +4,9 @@
 `/rhiza:update` must open a PR containing **nothing but files that came from the
 template repository**. `scripts/sync.py` already records exactly which paths it
 materialized, in ``.rhiza/template.lock``'s ``files`` list, so this script stages
-that list — plus ``.rhiza/template.yml`` and the lock itself — and nothing else.
+that list — plus ``.rhiza/template.yml`` and the lock itself — and nothing else. A file
+the template has since removed is no longer in that list, so its deletion is staged on the
+evidence of the lock in ``HEAD``, which still names it.
 
 That makes the guarantee mechanical rather than a rule prose has to honour: a
 blanket ``git add --all`` would sweep in the repo's own source, a ``make fmt``
@@ -31,6 +33,7 @@ import os
 import shutil
 import subprocess  # nosec B404
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +77,8 @@ def _git(target: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
         [shutil.which("git") or "git", *args],
         cwd=str(target),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="backslashreplace",
         env=env,
         check=False,
     )
@@ -89,10 +93,14 @@ def _git_output(target: Path, args: list[str]) -> str:
 
 
 def _porcelain(target: Path) -> list[str]:
-    """Return the non-blank lines of ``git status --porcelain`` in *target*."""
-    return [
-        line for line in _git_output(target, ["status", "--porcelain"]).splitlines() if line.strip()
-    ]
+    """Return one ``XY path`` line per entry of ``git status --porcelain`` in *target*.
+
+    ``-z`` because the plain format quotes a path with a space or a non-ASCII character,
+    which then matches no lock entry. It gives a rename's old path as a second entry, and
+    ``--no-renames`` keeps that from ever appearing.
+    """
+    output = _git_output(target, ["status", "--porcelain", "-z", "--no-renames"])
+    return [entry for entry in output.split("\0") if entry]
 
 
 def lock_files(lock_path: Path) -> list[str]:
@@ -109,6 +117,20 @@ def lock_files(lock_path: Path) -> list[str]:
     if not isinstance(raw, list):
         return []
     return [str(entry) for entry in raw if str(entry).strip()]
+
+
+def previous_lock_files(target: Path) -> list[str]:
+    """Return the ``files`` list of the lock committed in ``HEAD``, before this sync.
+
+    Empty when ``HEAD`` has no lock, as on a first sync.
+    """
+    result = _git(target, ["show", "HEAD:./.rhiza/template.lock"])
+    if result.returncode != 0:
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        lock_path = Path(tmp) / "template.lock"
+        lock_path.write_text(result.stdout, encoding="utf-8")
+        return lock_files(lock_path)
 
 
 def escaping_entries(paths: list[str]) -> list[str]:
@@ -153,7 +175,10 @@ def deleted_paths(porcelain: list[str]) -> set[str]:
 
 
 def wanted_paths(target: Path, lock_path: Path, deleted: set[str]) -> list[str]:
-    """Return the paths to stage: the config paths plus the lock's ``files``.
+    """Return the paths to stage: the config paths, the lock's ``files``, and removals.
+
+    A removal is a deleted path that only the previous lock lists. Any other deletion is
+    the repo's own and is left alone.
 
     Deduped, order-stable, and limited to paths git can actually match — on disk, or
     tracked-and-deleted. A stale lock entry that is neither would make ``git add`` fail on
@@ -169,6 +194,9 @@ def wanted_paths(target: Path, lock_path: Path, deleted: set[str]) -> list[str]:
             continue
         if (target / path).exists() or path in deleted:
             wanted.append(path)
+    unlisted = deleted.difference(wanted)
+    if unlisted:
+        wanted += sorted(unlisted.intersection(previous_lock_files(target)))
     return wanted
 
 

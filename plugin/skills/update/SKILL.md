@@ -136,8 +136,8 @@ paths, and never `git add --all`:
 ```bash
 uv run --python 3.12 --no-project python "${CLAUDE_PLUGIN_ROOT}/scripts/stage_synced.py" .
 ```
-It reads the lock's `files` list, stages exactly that plus `template.yml`/the lock
-(deletions included), and prints anything it deliberately left behind. Relay that
+It reads the lock's `files` list, stages exactly that plus `template.yml`/the lock and
+the deletion of any file the template has removed, and prints anything it deliberately left behind. Relay that
 output. Exit **1** means no lock — the sync never ran; stop. Exit **2** is a git
 failure; stop. Exit **3** means the lock names a path that resolves outside the
 repository and **nothing was staged** — don't hand-stage around it; report the entries
