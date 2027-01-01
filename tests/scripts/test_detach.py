@@ -213,6 +213,35 @@ def test_a_lock_naming_a_path_outside_the_repo_deletes_nothing(tmp_path, capsys,
     assert "Nothing was deleted" in err
 
 
+@pytest.mark.parametrize("lists_itself", [False, True])
+def test_a_failed_deletion_keeps_the_lock_so_a_second_run_finishes(
+    tmp_path, monkeypatch, capsys, lists_itself
+):
+    repo = _make_repo(tmp_path, ["a.txt", "stuck.txt"])
+    lock = repo / ".rhiza" / "template.lock"
+    if lists_itself:
+        _write_lock(repo, "files:\n- .rhiza/template.lock\n- a.txt\n- stuck.txt\n")
+    before = lock.read_text(encoding="utf-8")
+    real_unlink = Path.unlink
+
+    def fail_on_stuck(self, *a, **k):
+        if self.name == "stuck.txt":
+            raise OSError("in use")
+        return real_unlink(self, *a, **k)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", fail_on_stuck)
+        assert detach.detach(repo, force=True) == 1
+
+    assert not (repo / "a.txt").exists()
+    assert lock.read_text(encoding="utf-8") == before
+    assert "run detach again" in capsys.readouterr().err
+
+    assert detach.detach(repo, force=True) == 0
+    assert not (repo / "stuck.txt").exists()
+    assert not lock.exists()
+
+
 def test_detach_lock_unlink_oserror(tmp_path, monkeypatch):
     _write_lock(tmp_path, "files:\n  - a.txt\n")
     (tmp_path / "a.txt").write_text("x", encoding="utf-8")

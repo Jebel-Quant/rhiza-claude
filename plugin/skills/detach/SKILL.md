@@ -54,7 +54,8 @@ uv run --python 3.12 --no-project python "${CLAUDE_PLUGIN_ROOT}/scripts/detach.p
 - Show the script's output as-is — it prints each `[DEL]` line and a detach
   summary (files removed / skipped / empty dirs removed / errors).
 - The script exits **0 on success or a clean no-op, 1 if any deletion failed**. If it
-  exited 1, surface the error lines.
+  exited 1, surface the error lines. The lock is kept in that case, so once the cause
+  is fixed, running the command again finishes the detach.
 - It also exits 1, **having deleted nothing**, if the lock lists a path outside the
   repository. Sync never writes one, so show the user the entries and let them decide;
   don't edit the lock yourself.
