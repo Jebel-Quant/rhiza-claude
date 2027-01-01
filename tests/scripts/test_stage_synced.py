@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 import stage_synced as st
+import sync
 
 _GIT_MISSING = shutil.which("git") is None
 pytestmark = pytest.mark.skipif(_GIT_MISSING, reason="git not available")
@@ -142,6 +143,56 @@ def test_stages_an_upstream_deletion(repo):
 
     assert "ruff.toml" in summary["staged"]
     assert summary["unstaged"] == []
+
+
+def test_stages_what_a_real_sync_removed_and_nothing_else(tmp_path):
+    """The lock a real sync leaves behind no longer names the files the template removed."""
+    template = tmp_path / "template"
+    (template / "managed").mkdir(parents=True)
+    for name in ("keep.txt", "gone.txt", "gömd fil.txt"):
+        (template / "managed" / name).write_text(f"{name}\n", encoding="utf-8")
+    project = tmp_path / "project"
+    (project / ".rhiza").mkdir(parents=True)
+    (project / ".rhiza" / "template.yml").write_text(
+        f'repository: "{template.as_posix()}"\nref: main\ninclude:\n  - managed\n',
+        encoding="utf-8",
+    )
+    (project / "mine.txt").write_text("repo-owned\n", encoding="utf-8")
+    for root in (template, project):
+        _git(root, "init", "-q", "-b", "main")
+        _git(root, "config", "user.email", "t@example.com")
+        _git(root, "config", "user.name", "T")
+        _git(root, "add", "-A")
+        _git(root, "commit", "-qm", "initial")
+    assert sync.sync(project, "main") == sync.EXIT_OK
+    _git(project, "add", "-A")
+    _git(project, "commit", "-qm", "chore: first sync")
+
+    _git(template, "rm", "-q", "managed/gone.txt", "managed/gömd fil.txt")
+    _git(template, "commit", "-qm", "remove two files")
+    assert sync.sync(project, "main") == sync.EXIT_OK
+    (project / "mine.txt").unlink()
+
+    summary = st.stage_synced(project)
+
+    assert summary["exit_code"] == st.EXIT_OK
+    assert summary["unstaged"] == ["mine.txt"]
+    assert "managed/gone.txt" in summary["staged"]
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "managed"], cwd=project, capture_output=True, encoding="utf-8"
+    )
+    assert tracked.stdout.split("\0") == ["managed/keep.txt", ""]
+
+
+def test_a_deletion_before_any_lock_was_committed_is_left_unstaged(repo):
+    """On a first sync there is no previous lock, so nothing says the file was managed."""
+    _write_lock(repo, ["ruff.toml"])
+    (repo / "src" / "app.py").unlink()
+
+    summary = st.stage_synced(repo)
+
+    assert summary["exit_code"] == st.EXIT_OK
+    assert summary["unstaged"] == ["src/app.py"]
 
 
 def test_tolerates_a_stale_lock_entry(repo):
