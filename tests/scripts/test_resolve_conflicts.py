@@ -107,11 +107,15 @@ def test_malformed_blocks_raise_rather_than_produce_a_plausible_file(text, why):
         rc.take_theirs(text)
 
 
-def test_a_malformed_file_leaves_everything_on_disk_untouched(tmp_path):
-    """Refusing must be atomic: a half-resolved tree is worse than an unresolved one."""
-    good = tmp_path / "good.txt"
+@pytest.mark.parametrize("good_name", ["a_good.txt", "c_good.txt"])
+def test_a_malformed_file_leaves_everything_on_disk_untouched(tmp_path, good_name):
+    """Refusing must be atomic: a half-resolved tree is worse than an unresolved one.
+
+    Files are visited in name order, so the valid one is tried on both sides of the bad one.
+    """
+    good = tmp_path / good_name
     good.write_text(CONFLICT, encoding="utf-8")
-    bad = tmp_path / "bad.txt"
+    bad = tmp_path / "b_bad.txt"
     bad.write_text("<<<<<<< ours\nunterminated\n", encoding="utf-8")
 
     summary = rc.resolve(tmp_path)

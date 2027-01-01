@@ -189,9 +189,14 @@ def _resolve_notes(
 
 
 def resolve(target: Path, *, dry_run: bool = False) -> dict[str, Any]:
-    """Take the upstream side throughout *target*; return a summary dict."""
+    """Take the upstream side throughout *target*; return a summary dict.
+
+    Every file is resolved in memory before any is written, so a malformed block in one
+    leaves them all as they were.
+    """
     marked, rejects = find_conflicts(target)
     resolved: list[dict[str, Any]] = []
+    rewrites: list[tuple[Path, str]] = []
 
     for path in marked:
         original = path.read_text(encoding="utf-8")
@@ -204,9 +209,12 @@ def resolve(target: Path, *, dry_run: bool = False) -> dict[str, Any]:
                 "notes": [f"{path.relative_to(target).as_posix()}: {exc} — nothing was written"],
                 "exit_code": EXIT_MALFORMED,
             }
-        if not dry_run:
-            rewrite_text(path, new_text)
+        rewrites.append((path, new_text))
         resolved.append({"path": path.relative_to(target).as_posix(), "blocks": blocks})
+
+    if not dry_run:
+        for path, new_text in rewrites:
+            rewrite_text(path, new_text)
 
     outstanding = [path.relative_to(target).as_posix() for path in rejects]
 
