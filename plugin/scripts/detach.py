@@ -16,7 +16,8 @@ Usage:
 
 This is destructive. Without --force it prompts for confirmation; if stdin is
 not a TTY (no way to answer) it treats that as "no" and cancels. Exits 0 on
-success or a clean no-op, 1 if any deletion failed or the lock is unreadable.
+success or a clean no-op, 1 if any deletion failed, the lock is unreadable, or it
+lists a path outside the repository — in which case nothing is deleted.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rhiza_common import escapes_root  # noqa: E402
 from _rhiza_yaml import load_yaml  # noqa: E402
 
 LOCK_REL = Path(".rhiza") / "template.lock"
@@ -166,7 +168,14 @@ def detach(target: Path, *, force: bool) -> int:
         _error(f"Failed to read template.lock: {exc}")
         return 1
 
-    files_to_remove = [Path(str(f)) for f in (lock.get("files") or [])]
+    entries = [str(f) for f in (lock.get("files") or [])]
+    escaping = [entry for entry in entries if escapes_root(entry)]
+    if escaping:
+        _error(f"{LOCK_REL} lists paths outside the repository: {', '.join(escaping)}")
+        _error("Nothing was deleted. Remove those entries from the lock, then run detach again.")
+        return 1
+
+    files_to_remove = [Path(entry) for entry in entries]
     if not files_to_remove:
         _info("No files found to detach. Nothing to do.")
         return 0
