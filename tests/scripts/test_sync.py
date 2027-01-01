@@ -824,24 +824,48 @@ def test_a_bad_mapping_stops_the_sync_before_it_writes(
     assert not proj.exists(".rhiza/template.lock")
 
 
-# --- base snapshot clone failure ----------------------------------------------
+# --- base snapshot fetch failure ----------------------------------------------
+
+_MISSING_SHA = "deadbeef" * 5
 
 
-def test_merge_with_base_tolerates_clone_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # When the base clone fails, sync logs a warning and diffs against an empty base.
-    def boom(*_a: Any, **_k: Any) -> None:
-        raise subprocess.CalledProcessError(1, ["git", "clone"], b"", b"boom")
-
-    monkeypatch.setattr(sync.git, "clone", boom)
-    # Base and upstream are both the (empty) tmp_path, so the merge finds no changed
-    # files and reports clean without needing real git.
-    ctx = sync.git.GitContext(executable="git", env={})
-    base_snapshot = tmp_path / "base"
-    base_snapshot.mkdir()
-    clean = sync._merge_with_base(
-        ctx, tmp_path, tmp_path, "deadbeef", base_snapshot, "/url", [], set(), {}, {}
+def _edited_project_with_lost_base(make_repo: Any, *includes: str) -> Repo:
+    """A synced project with a committed local edit, whose lock names a missing commit."""
+    tmpl = _template(make_repo, {"f.txt": "l1\nl2\nl3\n", "new.txt": "upstream\n"})
+    proj = _project(make_repo, tmpl, _include("f.txt", *includes))
+    proj.write("f.txt", "l1\nl2\nLOCAL\n")
+    proj.write(
+        ".rhiza/template.lock",
+        f'sha: {_MISSING_SHA}\nrepo: "{tmpl.path.as_posix()}"\n'
+        "host: github\nref: main\nfiles:\n- f.txt\n",
     )
-    assert clean is True
-    assert "Could not check out base commit" in capsys.readouterr().err
+    proj.commit("local edit")
+    return proj
+
+
+def test_an_unfetchable_base_stops_the_sync_and_keeps_local_edits(
+    make_repo: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proj = _edited_project_with_lost_base(make_repo)
+    lock = proj.read(".rhiza/template.lock")
+
+    assert sync.main([str(proj.path)]) == sync.EXIT_ERROR
+
+    assert proj.read("f.txt") == "l1\nl2\nLOCAL\n"
+    assert proj.read(".rhiza/template.lock") == lock
+    assert proj.git("status", "--porcelain").stdout.strip() == ""
+    err = capsys.readouterr().err
+    assert _MISSING_SHA[:12] in err
+    assert "Nothing was written" in err
+
+
+def test_an_unfetchable_base_stops_the_sync_before_adopting_files(make_repo: Any) -> None:
+    """`--adopt-unmanaged` writes to the target, so the base has to be fetched first."""
+    proj = _edited_project_with_lost_base(make_repo, "new.txt")
+    proj.write("new.txt", "unmanaged\n")
+    proj.commit("unmanaged file")
+
+    assert sync.main([str(proj.path), "--adopt-unmanaged"]) == sync.EXIT_ERROR
+
+    assert proj.read("new.txt") == "unmanaged\n"
+    assert proj.git("status", "--porcelain").stdout.strip() == ""
