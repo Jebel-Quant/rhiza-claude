@@ -4,7 +4,8 @@
 A stdlib-only port of the `rhiza uninstall` command, bundled with this plugin so
 `/rhiza:detach` works without the `rhiza` CLI (or PyYAML) installed. It reads
 the `files` recorded in `.rhiza/template.lock`, deletes each one, prunes the
-now-empty directories, and finally removes the lock file itself.
+now-empty directories, and finally removes the lock file itself. If any deletion
+fails, the lock is kept, so that running it again finishes the job.
 
 This detaches the repo from its template; it does not uninstall the plugin.
 
@@ -123,11 +124,9 @@ def _print_summary(removed: int, skipped: int, empty_dirs: int, errors: int) -> 
 def _drop_lock(lock_file: Path) -> tuple[int, int]:
     """Delete the lock so the repo is no longer rhiza-managed; return ``(removed, errors)``.
 
-    Last, and deliberately so: while the lock is present the detach is resumable, because
-    it is the only record of which files were managed.
+    Call it last, and only if every other deletion worked: while the lock is present the
+    detach is resumable, because it is the only record of which files were managed.
     """
-    if not lock_file.exists():
-        return 0, 0
     try:
         lock_file.unlink()
     except OSError as exc:
@@ -141,6 +140,7 @@ def _report_outcome(errors: int) -> int:
     """Print the closing guidance and return the process exit code."""
     if errors:
         _error(f"Detach completed with {errors} error(s)")
+        _error(f"{LOCK_REL} was kept. Fix the cause, then run detach again to finish.")
         return 1
     _info("Repository detached from rhiza successfully")
     _info(
@@ -149,6 +149,22 @@ def _report_outcome(errors: int) -> int:
         '  Commit:          git add . && git commit -m "chore: remove rhiza templates"'
     )
     return 0
+
+
+def _managed_files(lock_file: Path) -> list[Path] | None:
+    """Return the files the lock records, or ``None``, after saying why, if it can't be used."""
+    try:
+        lock = load_yaml(lock_file)
+    except (OSError, ValueError) as exc:
+        _error(f"Failed to read template.lock: {exc}")
+        return None
+    entries = [str(f) for f in (lock.get("files") or [])]
+    escaping = [entry for entry in entries if escapes_root(entry)]
+    if escaping:
+        _error(f"{LOCK_REL} lists paths outside the repository: {', '.join(escaping)}")
+        _error("Nothing was deleted. Remove those entries from the lock, then run detach again.")
+        return None
+    return [Path(entry) for entry in entries]
 
 
 def detach(target: Path, *, force: bool) -> int:
@@ -162,20 +178,9 @@ def detach(target: Path, *, force: bool) -> int:
         _info("Nothing to detach. This repository may not have Rhiza templates synced.")
         return 0
 
-    try:
-        lock = load_yaml(lock_file)
-    except (OSError, ValueError) as exc:
-        _error(f"Failed to read template.lock: {exc}")
+    files_to_remove = _managed_files(lock_file)
+    if files_to_remove is None:
         return 1
-
-    entries = [str(f) for f in (lock.get("files") or [])]
-    escaping = [entry for entry in entries if escapes_root(entry)]
-    if escaping:
-        _error(f"{LOCK_REL} lists paths outside the repository: {', '.join(escaping)}")
-        _error("Nothing was deleted. Remove those entries from the lock, then run detach again.")
-        return 1
-
-    files_to_remove = [Path(entry) for entry in entries]
     if not files_to_remove:
         _info("No files found to detach. Nothing to do.")
         return 0
@@ -185,9 +190,11 @@ def detach(target: Path, *, force: bool) -> int:
     if not force and not _confirm(files_to_remove, target):
         return 0
 
+    # A lock can list itself. It still has to go last, and only if nothing failed.
+    files_to_remove = [path for path in files_to_remove if path != LOCK_REL]
     removed, skipped, errors = _remove_files(files_to_remove, target)
     empty_dirs = _cleanup_empty_directories(files_to_remove, target)
-    lock_removed, lock_errors = _drop_lock(lock_file)
+    lock_removed, lock_errors = (0, 0) if errors else _drop_lock(lock_file)
 
     _print_summary(removed + lock_removed, skipped, empty_dirs, errors + lock_errors)
     return _report_outcome(errors + lock_errors)
