@@ -32,5 +32,5 @@ docs/paper/
 # it *is* tracked — that is where this repo's own targets live.
 bin/
 
-# The Claude Code CLI that plugin.yml installs from .github/claude-cli's lockfile
+# The Claude Code CLI that plugin.yml installs from tools/claude-cli's lockfile
 node_modules/
