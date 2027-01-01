@@ -213,6 +213,63 @@ def test_a_lock_naming_a_path_outside_the_repo_deletes_nothing(tmp_path, capsys,
     assert "Nothing was deleted" in err
 
 
+def _symlink(link: Path, to: Path) -> None:
+    """Create *link* pointing at *to*, skipping where the platform won't allow it."""
+    try:
+        link.symlink_to(to, target_is_directory=to.is_dir())
+    except OSError as exc:  # pragma: no cover - Windows without the privilege
+        pytest.skip(f"symlinks unavailable: {exc}")
+
+
+def test_a_symlinked_directory_leading_outside_deletes_nothing(tmp_path, capsys):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "precious.txt").write_text("precious", encoding="utf-8")
+    repo = _make_repo(tmp_path / "repo", ["managed.txt"])
+    _symlink(repo / "link", outside)
+    _write_lock(repo, "files:\n- managed.txt\n- link/precious.txt\n")
+
+    assert detach.detach(repo, force=True) == 1
+
+    assert (outside / "precious.txt").exists()
+    assert (repo / "managed.txt").exists()
+    assert (repo / ".rhiza" / "template.lock").exists()
+    err = capsys.readouterr().err
+    assert "link/precious.txt" in err
+    assert "Nothing was deleted" in err
+
+
+@pytest.mark.parametrize("dangling", [False, True])
+def test_a_managed_symlink_is_removed_and_its_target_left_alone(tmp_path, dangling):
+    outside = tmp_path / "outside.txt"
+    if not dangling:
+        outside.write_text("precious", encoding="utf-8")
+    repo = _make_repo(tmp_path / "repo", ["managed.txt"])
+    _symlink(repo / "link", outside)
+    _write_lock(repo, "files:\n- managed.txt\n- link\n")
+
+    assert detach.detach(repo, force=True) == 0
+
+    assert not (repo / "link").is_symlink()
+    assert not (repo / ".rhiza" / "template.lock").exists()
+    assert outside.exists() is not dangling
+
+
+def test_a_symlink_that_cannot_be_deleted_leaves_its_targets_mode_alone(tmp_path, monkeypatch):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("precious", encoding="utf-8")
+    outside.chmod(0o444)
+    before = outside.stat().st_mode
+    _symlink(tmp_path / "link", outside)
+
+    def denied(self, *a, **k):
+        raise PermissionError("read-only directory")
+
+    monkeypatch.setattr(Path, "unlink", denied)
+    assert detach._remove_files([Path("link")], tmp_path) == (0, 0, 1)
+    assert outside.stat().st_mode == before
+
+
 @pytest.mark.parametrize("lists_itself", [False, True])
 def test_a_failed_deletion_keeps_the_lock_so_a_second_run_finishes(
     tmp_path, monkeypatch, capsys, lists_itself
