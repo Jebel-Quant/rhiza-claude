@@ -29,7 +29,8 @@ Requires `git` on PATH and Python >= 3.11 (uses ``datetime.UTC``); run it under
      when a locally-modified binary file could not be merged, which is reported
      by name since it leaves no marker behind.
   2  could not sync (dirty tree, invalid template.yml, unmanaged-file adoption
-     conflict, or a git failure); adoption conflicts make no template writes
+     conflict, or a git failure); adoption conflicts, and a previously synced commit
+     that cannot be fetched, make no template writes
 """
 
 from __future__ import annotations
@@ -81,29 +82,47 @@ def _now() -> str:
 # ---------------------------------------------------------------------------
 
 
-def _merge_with_base(
+def _fetch_base(
     ctx: git.GitContext,
-    target: Path,
-    upstream_snapshot: Path,
+    git_url: str,
     base_sha: str,
     base_snapshot: Path,
-    git_url: str,
     include_paths: list[str],
     excludes: set[str],
     path_map: dict[str, str],
     base_secrets: dict[str, str],
-) -> bool:
-    """Materialise the base snapshot and three-way merge base->upstream into *target*."""
+) -> None:
+    """Materialise the template as it was at *base_sha* into *base_snapshot*.
+
+    Call this before anything is written to the target. Without the base, every template
+    file looks new and would overwrite the local one, so a failure has to stop the sync.
+
+    Raises:
+        SyncError: If the commit cannot be fetched or checked out.
+    """
     base_clone = Path(tempfile.mkdtemp())
     try:
         git.clone(ctx, git_url, base_clone, include_paths, sha=base_sha)
         base_files = prepare_snapshot(base_clone, include_paths, excludes, base_snapshot, path_map)
         rename_secrets(base_snapshot, base_files, base_secrets)
-    except (subprocess.CalledProcessError, OSError):
-        log("Could not check out base commit — treating all files as new")
+    except (subprocess.CalledProcessError, OSError) as exc:
+        stderr = getattr(exc, "stderr", None) or b""
+        raise SyncError(
+            f"could not fetch the previously synced template commit {base_sha[:12]}: "
+            f"{stderr.decode(errors='replace').strip() or exc}\n"
+            "Nothing was written, because local edits cannot be merged without it. Retry if "
+            "this was a network failure. If the template no longer has that commit, delete "
+            ".rhiza/template.lock and rerun with --adopt-unmanaged, which replaces local "
+            "edits to template files."
+        ) from exc
     finally:
         shutil.rmtree(base_clone, ignore_errors=True)
 
+
+def _merge_with_base(
+    ctx: git.GitContext, target: Path, upstream_snapshot: Path, base_snapshot: Path
+) -> bool:
+    """Three-way merge base->upstream into *target*; return whether it merged cleanly."""
     outcome = merge.merge_trees(ctx, target, base_snapshot, upstream_snapshot)
     if not (outcome.merged or outcome.conflicted or outcome.unmergeable or outcome.deleted):
         log("Template unchanged since last sync — nothing to apply")
@@ -128,45 +147,31 @@ def _run_merge(
     template: Template,
     upstream_snapshot: Path,
     upstream_sha: str,
-    base_sha: str | None,
+    base_snapshot: Path | None,
     template_files: list[Path],
-    include_paths: list[str],
     excludes: set[str],
-    path_map: dict[str, str],
     lock_path: Path,
 ) -> bool:
-    """Apply the upstream snapshot to *target*, clean orphans, write the lock; return clean-ness."""
+    """Apply the upstream snapshot to *target*, clean orphans, write the lock; return clean-ness.
+
+    *base_snapshot* is ``None`` on a first sync, when there is nothing to merge against.
+    """
     tracked_before = previously_tracked(lock_path)
-    base_snapshot = Path(tempfile.mkdtemp())
-    try:
-        if base_sha:
-            clean = _merge_with_base(
-                ctx,
-                target,
-                upstream_snapshot,
-                base_sha,
-                base_snapshot,
-                template.git_url,
-                include_paths,
-                excludes,
-                path_map,
-                recorded_secrets(lock_path),
-            )
-        else:
-            log("First sync — copying all template files")
-            copy_files(upstream_snapshot, target, template_files)
-            clean = True
+    if base_snapshot is not None:
+        clean = _merge_with_base(ctx, target, upstream_snapshot, base_snapshot)
+    else:
+        log("First sync — copying all template files")
+        copy_files(upstream_snapshot, target, template_files)
+        clean = True
 
-        missing = [p for p in template_files if not (target / p).exists()]
-        if missing:
-            log(f"Restoring {len(missing)} template file(s) missing from target")
-            copy_files(upstream_snapshot, target, missing)
+    missing = [p for p in template_files if not (target / p).exists()]
+    if missing:
+        log(f"Restoring {len(missing)} template file(s) missing from target")
+        copy_files(upstream_snapshot, target, missing)
 
-        clean_orphaned_files(target, template_files, excludes, tracked_before)
-        lock = build_lock(upstream_sha, template, [p.as_posix() for p in template_files], _now())
-        write_lock(target, lock, lock_path)
-    finally:
-        shutil.rmtree(base_snapshot, ignore_errors=True)
+    clean_orphaned_files(target, template_files, excludes, tracked_before)
+    lock = build_lock(upstream_sha, template, [p.as_posix() for p in template_files], _now())
+    write_lock(target, lock, lock_path)
     return clean
 
 
@@ -229,6 +234,7 @@ def sync(target: Path, branch: str, adopt_unmanaged: bool = False) -> int:
     log(f"Cloning {template.repository}@{template.ref or branch}")
     upstream_dir, upstream_sha, include_paths, path_map = clone_template(ctx, template, branch)
     upstream_snapshot = Path(tempfile.mkdtemp())
+    base_snapshot = Path(tempfile.mkdtemp())
     try:
         excludes = normalise_excludes(template.exclude)
         template_files = prepare_snapshot(
@@ -241,6 +247,18 @@ def sync(target: Path, branch: str, adopt_unmanaged: bool = False) -> int:
             if not adopt_unmanaged or any(not c.adoptable for c in conflicts):
                 _refuse(conflicts)
                 return EXIT_ERROR
+        if base_sha:
+            _fetch_base(
+                ctx,
+                template.git_url,
+                base_sha,
+                base_snapshot,
+                include_paths,
+                excludes,
+                path_map,
+                recorded_secrets(lock_path),
+            )
+        if conflicts:
             _adopt(target, conflicts, upstream_snapshot)
 
         clean = _run_merge(
@@ -249,14 +267,13 @@ def sync(target: Path, branch: str, adopt_unmanaged: bool = False) -> int:
             template,
             upstream_snapshot,
             upstream_sha,
-            base_sha,
+            base_snapshot if base_sha else None,
             template_files,
-            include_paths,
             excludes,
-            path_map,
             lock_path,
         )
     finally:
+        shutil.rmtree(base_snapshot, ignore_errors=True)
         shutil.rmtree(upstream_snapshot, ignore_errors=True)
         shutil.rmtree(upstream_dir, ignore_errors=True)
 
