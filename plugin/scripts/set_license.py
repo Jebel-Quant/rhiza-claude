@@ -157,14 +157,18 @@ def set_cargo_license_metadata(text: str, license_id: str) -> tuple[str, bool]:
     return new_text, new_text != text
 
 
+def _holds(lic_path: Path, body: str) -> bool:
+    """Is *body* what the existing LICENSE at *lic_path* says?
+
+    An older LICENSE may not be UTF-8. It then differs from every bundled text, which is
+    the right answer, so its bytes are replaced rather than raised on.
+    """
+    return lic_path.read_text(encoding="utf-8", errors="replace") == body
+
+
 def _overwrite_needs_force(lic_path: Path, body: str | None, *, force: bool) -> bool:
     """Would writing *body* replace a different existing LICENSE without permission?"""
-    return (
-        body is not None
-        and lic_path.exists()
-        and lic_path.read_text(encoding="utf-8") != body
-        and not force
-    )
+    return body is not None and lic_path.exists() and not _holds(lic_path, body) and not force
 
 
 def _apply_manifest_metadata(
@@ -209,7 +213,7 @@ def _write_license_file(
             f"license {license_id}: no bundled text; add a LICENSE file manually "
             f"(bundled: {', '.join(bundled_licenses())})"
         )
-    if lic_path.exists() and lic_path.read_text(encoding="utf-8") == body:
+    if lic_path.exists() and _holds(lic_path, body):
         return "skipped", None
     existed = lic_path.exists()
     lic_path.write_text(body, encoding="utf-8")

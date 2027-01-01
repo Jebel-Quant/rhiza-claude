@@ -220,6 +220,21 @@ def test_set_license_force_overwrites(tmp_path):
     assert 'license = "Apache-2.0"' in (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
 
 
+def test_set_license_treats_a_license_that_is_not_utf8_as_different(tmp_path, capsys):
+    old = "\N{COPYRIGHT SIGN} 2020 Jos\N{LATIN SMALL LETTER E WITH ACUTE}\n".encode("latin-1")
+    (tmp_path / "LICENSE").write_bytes(old)
+    (tmp_path / "pyproject.toml").write_text(_PYPROJECT, encoding="utf-8")
+    args = [str(tmp_path), "--license", "MIT", "--owner", "acme"]
+
+    assert sl.main(args) == 3
+    assert "pass --force" in capsys.readouterr().err
+    assert (tmp_path / "LICENSE").read_bytes() == old
+    assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == _PYPROJECT
+
+    assert sl.main([*args, "--force"]) == 0
+    assert (tmp_path / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+
+
 def test_set_license_none_leaves_existing_file(tmp_path):
     (tmp_path / "pyproject.toml").write_text(_PYPROJECT, encoding="utf-8")
     sl.set_license(tmp_path, license_id="MIT", holder="acme", year="2026", force=False)
