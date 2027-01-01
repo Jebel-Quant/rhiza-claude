@@ -28,6 +28,7 @@ import argparse
 import json
 import sys
 from typing import Any
+from urllib.parse import quote
 
 _SHIELDS = "https://img.shields.io"
 
@@ -39,6 +40,20 @@ Section = tuple[list[str], list[str]]
 def _md(label: str, image: str, link: str) -> str:
     """Render one markdown badge (an image wrapped in a link)."""
     return f"[![{label}]({image})]({link})"
+
+
+def _static(text: str) -> str:
+    """Escape *text* for one field of a static shields.io badge URL.
+
+    A single ``-`` separates the fields there and a single ``_`` means a space, so literal
+    ones are doubled. The rest is percent-encoded, since a raw space ends a markdown link.
+
+    >>> _static("Apache-2.0")
+    'Apache--2.0'
+    >>> _static("3.12 • 3.13")
+    '3.12%20%E2%80%A2%203.13'
+    """
+    return quote(text.replace("-", "--").replace("_", "__"), safe="")
 
 
 def release_badge(host: str, owner: str, repo: str) -> str:
@@ -63,7 +78,7 @@ def _template_section(template_ref: str | None) -> Section:
     return [
         _md(
             f"rhiza {template_ref}",
-            f"{_SHIELDS}/badge/rhiza-{template_ref}-blue",
+            f"{_SHIELDS}/badge/rhiza-{_static(template_ref)}-blue",
             f"https://github.com/jebel-quant/rhiza/releases/tag/{template_ref}",
         )
     ], []
@@ -76,7 +91,7 @@ def _license_section(license_id: str | None) -> Section:
     return [
         _md(
             f"License: {license_id}",
-            f"{_SHIELDS}/badge/License-{license_id}-green.svg",
+            f"{_SHIELDS}/badge/License-{_static(license_id)}-green.svg",
             "LICENSE",
         )
     ], []
@@ -107,9 +122,13 @@ def _language_section(language: str | None, versions: list[str]) -> Section:
     label, colour, logo, url = entry
     if not versions:
         return [], [f"{language} version: not detected"]
-    joined = " • ".join(versions)
+    joined = _static(" • ".join(versions))
     return [
-        _md(f"{label} versions", f"{_SHIELDS}/badge/{label}-{joined}-{colour}?logo={logo}", url)
+        _md(
+            f"{label} versions",
+            f"{_SHIELDS}/badge/{_static(label)}-{joined}-{colour}?logo={logo}",
+            url,
+        )
     ], []
 
 
