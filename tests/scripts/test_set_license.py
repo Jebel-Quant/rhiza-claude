@@ -111,7 +111,7 @@ def test_set_license_metadata_never_writes_classifiers(license_id):
 
 
 def test_set_license_metadata_leaves_existing_classifiers_untouched():
-    """Classifiers are /python-version's business; relicensing must not disturb them."""
+    """Only `License ::` classifiers are superseded; relicensing must not disturb the rest."""
     with_classifiers = _PYPROJECT.replace(
         "dependencies = []",
         'classifiers = [\n    "Programming Language :: Python :: 3.12",\n]\ndependencies = []',
@@ -121,6 +121,62 @@ def test_set_license_metadata_leaves_existing_classifiers_untouched():
     assert '"Programming Language :: Python :: 3.12",' in out
     assert out.count("classifiers = [") == 1
     assert "License ::" not in out
+
+
+@pytest.mark.parametrize("license_id", ["MIT", "none"])
+@pytest.mark.parametrize(
+    "old",
+    [
+        'license.text = "Apache-2.0"',
+        'license.file = "COPYING"',
+        "license.text = '''\nSome terms\nlicense = old\n'''",
+        'license = {text = """\nSome terms\n"""}',
+    ],
+)
+def test_set_license_metadata_replaces_every_inline_form(old, license_id):
+    text = _PYPROJECT.replace("dependencies = []", f"{old}\ndependencies = []")
+    out, _ = sl.set_license_metadata(text, license_id)
+    expected, _ = sl.set_license_metadata(_PYPROJECT, license_id)
+    assert tomllib.loads(out) == tomllib.loads(expected)
+
+
+@pytest.mark.parametrize("license_id", ["MIT", "none"])
+def test_set_license_metadata_replaces_a_license_table(license_id):
+    table = '[project.license]\ntext = "Apache-2.0"\n\n# how it is built\n[build-system]'
+    out, _ = sl.set_license_metadata(_PYPROJECT.replace("[build-system]", table), license_id)
+    expected, _ = sl.set_license_metadata(_PYPROJECT, license_id)
+    assert out == expected.replace("[build-system]", "# how it is built\n[build-system]")
+
+
+def test_set_license_metadata_replaces_a_license_table_at_the_top_or_the_end():
+    table = '[project.license]\ntext = "Apache-2.0"\n'
+    expected, _ = sl.set_license_metadata(_PYPROJECT, "MIT")
+    for text in (table + _PYPROJECT, f"{_PYPROJECT}\n{table}"):
+        out, _ = sl.set_license_metadata(text, "MIT")
+        assert out == expected
+
+
+@pytest.mark.parametrize(
+    "array",
+    [
+        '["License :: OSI Approved :: Apache Software License", "A :: B", "C :: D"]',
+        '["A :: B", \'License :: OSI Approved\', "C :: D"]',
+        '["A :: B", "C :: D", "License :: OSI Approved"]',
+        '[\n    "A :: B",\n    "License :: OSI Approved",  # old\n    "C :: D",\n]',
+        '[\n    "A :: B",\n    "C :: D",\n    "License :: OSI Approved"\n]',
+        '[\n    "License :: OSI Approved"\n    , "A :: B"\n    , "C :: D"\n]',
+    ],
+)
+def test_set_license_metadata_removes_only_the_license_classifiers(array):
+    """setuptools refuses to build with both an SPDX license and these classifiers."""
+    text = _PYPROJECT.replace("dependencies = []", f"classifiers = {array}\ndependencies = []")
+    out, _ = sl.set_license_metadata(text, "MIT")
+    project = tomllib.loads(out)["project"]
+    assert project["classifiers"] == ["A :: B", "C :: D"]
+    assert project["dependencies"] == []
+
+    cleared, _ = sl.set_license_metadata(text, "none")  # nothing supersedes them here
+    assert cleared == text
 
 
 # --- set_license() end to end -----------------------------------------------
@@ -296,6 +352,21 @@ def test_set_cargo_license_metadata_clears_license_file_too():
     out, _ = sl.set_cargo_license_metadata(manifest, "MIT")
     assert "license-file" not in out
     assert 'license = "MIT"' in out
+
+
+@pytest.mark.parametrize("license_id", ["MIT", "none"])
+@pytest.mark.parametrize(
+    ("before", "old"),
+    [
+        ("edition", "license.workspace = true\n"),
+        ("edition", "license-file.workspace = true\n"),
+        ("[dependencies]", "[package.license]\nworkspace = true\n\n"),
+    ],
+)
+def test_set_cargo_license_metadata_replaces_a_workspace_license(before, old, license_id):
+    out, _ = sl.set_cargo_license_metadata(_CARGO.replace(before, old + before), license_id)
+    expected, _ = sl.set_cargo_license_metadata(_CARGO, license_id)
+    assert out == expected
 
 
 def test_set_cargo_license_metadata_none_clears():

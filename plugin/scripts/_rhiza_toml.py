@@ -102,12 +102,18 @@ def value_end(lines: list[str], start: int, end: int) -> int:
     """Return the index of the last line of the value assigned on line *start*.
 
     Brackets are counted outside strings and comments, and the scan stops at *end*: a
-    value still open there is reported as its first line alone.
+    value still open there is reported as its first line alone. A multi-line string ends
+    at its closing quotes.
 
     >>> lines = ["classifiers = [", '    "Typing :: Typed"]  # trove', "[tool.ruff]"]
     >>> value_end(lines, 0, 2)
     1
+    >>> value_end(["text = '''", "Some terms", "'''", "name = 1"], 0, 4)
+    2
     """
+    for quote in ('"""', "'''"):
+        if lines[start].count(quote) == 1:
+            return next((i for i in range(start + 1, end) if quote in lines[i]), start)
     depth = 0
     for i in range(start, end):
         code = _STRING.sub("", lines[i]).split("#", 1)[0]
