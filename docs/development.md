@@ -60,7 +60,7 @@ It reaches exactly three decisions:
 | Situation | Decision | Why |
 | --- | --- | --- |
 | `make` combined with a pipe, redirect, or chain | `deny` | Breaks the allow-listed `Bash(make *)` match, so the user gets a permission prompt on every gate. The model reads the reason and re-runs bare — no human involved. |
-| `git push --force`, `git tag -f` | `deny` | Irreversible, and no rhiza command needs either. `--force-with-lease` is deliberately *not* blocked. |
+| `git push --force`, `git push origin +branch`, `git tag -f` | `deny` | Irreversible, and no rhiza command needs either. `--force-with-lease` is deliberately *not* blocked. |
 | A push whose target resolves to the default branch | `ask` | Escalated, not denied: a session with this plugin installed may be doing unrelated work in an unrelated repo. |
 
 **It fails open by design.** Unparseable input, a missing `git`, an unreadable repo —
@@ -74,6 +74,10 @@ EOF` is denied as a chained `make`, with no way for the user to override it. Bla
 heredocs is also what makes `re.MULTILINE` safe on the `make` command-word pattern: only
 once a body cannot match can `^` be widened to see the second line of a multi-line
 command, which is a real invocation and previously slipped through.
+
+For the push rules, quoted strings are masked rather than blanked: each stays one token,
+so `git push origin "main"` still names its target, and a message still cannot be read as
+a command.
 
 The hook hardens the prose; it does not replace it. Every command stays correct with
 hooks unavailable, so the rules are still stated where they apply.

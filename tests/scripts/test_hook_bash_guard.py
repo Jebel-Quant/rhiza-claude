@@ -344,6 +344,17 @@ def on_feature(monkeypatch):
         "git push -f",
         "git tag -f v1.0.0",
         "git tag --force v1.0.0",
+        "git push -fu origin feat",
+        "git push -uf origin feat",
+        "git tag -fa v1",
+        "git tag -fam 'a message' v1",
+        "git push origin +feat",
+        "git push origin '+feat'",
+        "git push origin +feat:main",
+        "FOO=1 git push -f",
+        "FOO='a b' BAR=2 git push -f",
+        "sudo FOO=1 git push -f",
+        "git push -o ci.skip -f",
     ],
 )
 def test_force_is_denied(on_feature, command):
@@ -351,6 +362,41 @@ def test_force_is_denied(on_feature, command):
     assert decision is not None
     assert decision.permission == "deny"
     assert "irreversible" in decision.reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push -o -f origin feat",
+        "git push -of origin feat",
+        "git push --push-option -f origin feat",
+        "git tag -a v1 -m -f",
+        "git tag -a v1 -mfix",
+        "git tag -am 'fix: git push -f' v1",
+        "git tag -a v1 --message --force",
+        "git commit -m 'x; git push -f'",
+        'git commit -m "say \\"x; git push -f\\" twice"',
+        'git commit -m "" && git push origin feat',
+        "echo 'git push --force'",
+    ],
+)
+def test_a_value_or_a_message_is_not_a_force_flag(on_feature, command):
+    assert guard.git_guard(command, ".") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'git push origin "main"',
+        "git push 'origin' 'main'",
+        'git push origin "HEAD:main"',
+        "FOO=1 git push origin main",
+    ],
+)
+def test_push_to_the_default_from_another_branch_asks(on_feature, command):
+    decision = guard.git_guard(command, ".")
+    assert decision is not None
+    assert decision.permission == "ask"
 
 
 def test_force_with_lease_is_not_treated_as_force(on_feature):

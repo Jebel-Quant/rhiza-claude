@@ -54,7 +54,10 @@ from typing import NamedTuple
 # Quoted spans are removed before any analysis, so `git commit -m "make it | better"`
 # is not read as a piped `make`. Replaced with a space rather than deleted, so the
 # tokens either side stay separate.
-_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_QUOTED = re.compile(r"'[^']*'|\"(?:\\[\s\S]|[^\"\\])*\"")
+
+# What :func:`mask_quoted` replaces inside a quoted span, so that it stays one token.
+_SPLITTING = re.compile(r"[\s|;&]")
 
 # A heredoc body is *data*, not shell, and unlike a quoted span nothing about it is
 # quoted — so `git commit -F - <<EOF` carrying a message that happens to say
@@ -90,10 +93,20 @@ _GIT_OPTS_WITH_VALUE = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--nam
 # mistake an option's value for a remote or refspec.
 _PUSH_OPTS_WITH_VALUE = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
 
-_FORCE_FLAGS = frozenset({"-f", "--force"})
+# The short and long options of each guarded subcommand that take a value, which may be
+# attached to a short one. Whatever follows is that value and never a flag: the `f` in
+# `git tag -mfix` is part of a message.
+_VALUE_LETTERS = {"push": "o", "tag": "mFu"}
+_VALUE_OPTS = {
+    "push": _PUSH_OPTS_WITH_VALUE,
+    "tag": frozenset({"--message", "--file", "--local-user"}),
+}
+
+# `NAME=value` in front of a command sets its environment; the command comes after it.
+_ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 
 # Fallback default-branch names, used only when git cannot tell us. `--force-with-lease`
-# is deliberately absent from _FORCE_FLAGS: it is the safe form, and blocking it would
+# is deliberately not read as a force push: it is the safe form, and blocking it would
 # push people toward the unsafe one.
 _LIKELY_DEFAULTS = frozenset({"main", "master"})
 
@@ -127,6 +140,20 @@ def strip_quoted(command: str) -> str:
     return _QUOTED.sub(" ", command)
 
 
+def mask_quoted(command: str) -> str:
+    """Unquote quoted spans, masking whatever in them would split a token or a command.
+
+    A quoted branch name is still a branch name, while a quoted message stays one token
+    that cannot be mistaken for a command:
+
+    >>> mask_quoted("git push origin 'main'")
+    'git push origin main'
+    >>> mask_quoted("git commit -m 'a; git push -f'").split()
+    ['git', 'commit', '-m', 'a\\x00\\x00git\\x00push\\x00-f']
+    """
+    return _QUOTED.sub(lambda span: _SPLITTING.sub("\0", span[0][1:-1]) or "\0", command)
+
+
 def strip_heredocs(command: str) -> str:
     """Blank out heredoc bodies so prose inside them can't be read as shell syntax."""
     # `<< ` is left behind so a genuinely compound command *around* the heredoc — a
@@ -153,13 +180,15 @@ def compound_make(command: str) -> Decision | None:
 
 def segments(command: str) -> list[list[str]]:
     """Split a command line into operator-delimited lists of tokens."""
-    parts = _SEPARATOR.split(strip_data(command))
+    parts = _SEPARATOR.split(mask_quoted(strip_heredocs(command)))
     return [tokens for tokens in (part.split() for part in parts) if tokens]
 
 
 def git_subcommand(tokens: list[str]) -> tuple[str, list[str]] | None:
     """Return the git subcommand and its arguments, or ``None`` if this isn't git."""
-    index = 1 if tokens[:1] == ["sudo"] else 0
+    index = 0
+    while index < len(tokens) and (tokens[index] == "sudo" or _ASSIGNMENT.match(tokens[index])):
+        index += 1
     if tokens[index : index + 1] != ["git"]:
         return None
     index += 1
@@ -182,6 +211,32 @@ def push_positionals(args: list[str]) -> list[str]:
         positionals.append(token)
         index += 1
     return positionals
+
+
+def is_forced(subcommand: str, args: list[str]) -> bool:
+    """Do these ``git push`` or ``git tag`` arguments force, in any spelling?
+
+    >>> is_forced("push", ["-fu", "origin", "x"]), is_forced("push", ["origin", "+x"])
+    (True, True)
+    >>> is_forced("push", ["--force-with-lease"]), is_forced("tag", ["-m", "-f", "v1"])
+    (False, False)
+    """
+    is_value = False
+    for arg in args:
+        if is_value:
+            is_value = False
+        elif arg.startswith("--"):
+            if arg == "--force":
+                return True
+            is_value = arg in _VALUE_OPTS[subcommand]
+        elif arg.startswith("-"):
+            flags = re.split(f"[{_VALUE_LETTERS[subcommand]}]", arg[1:], maxsplit=1)
+            if "f" in flags[0]:
+                return True
+            # A value-taking letter that ends the argument takes the next one.
+            is_value = flags[1:] == [""]
+    # `+ref` is a force refspec. The first positional is the remote, not a refspec.
+    return subcommand == "push" and any(r.startswith("+") for r in push_positionals(args)[1:])
 
 
 def _git(cwd: str, *args: str) -> str | None:
@@ -252,7 +307,7 @@ def git_guard(command: str, cwd: str) -> Decision | None:
         if parsed is None:
             continue
         subcommand, args = parsed
-        if subcommand in ("push", "tag") and _FORCE_FLAGS & set(args):
+        if subcommand in ("push", "tag") and is_forced(subcommand, args):
             return Decision("deny", _FORCE_REASON)
         if subcommand != "push":
             continue
