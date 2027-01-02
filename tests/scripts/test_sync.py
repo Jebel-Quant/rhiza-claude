@@ -9,6 +9,7 @@ branches that real git will not reach on demand are left to `test_sync_branches`
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -149,16 +150,17 @@ def _first_synced(
     return tmpl, proj
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="git checks a symlink out as a text file there, so there is none to follow",
+)
 def test_a_template_symlink_leading_outside_writes_nothing(
     make_repo: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     secret = tmp_path / "secret.txt"
     secret.write_text("secret", encoding="utf-8")
     template = _template(make_repo, {"a.txt": "a\n"})
-    try:
-        (template.path / "notes.txt").symlink_to(secret)
-    except OSError as exc:  # pragma: no cover - Windows without the privilege
-        pytest.skip(f"symlinks unavailable: {exc}")
+    (template.path / "notes.txt").symlink_to(secret)
     template.commit()
     proj = _project(make_repo, template, _include("a.txt", "notes.txt"))
 
