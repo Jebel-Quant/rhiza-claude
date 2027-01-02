@@ -88,7 +88,8 @@ jobs:
 
           # Contained by some other branch: a maintenance release. Legitimate, but a
           # CHANGELOG regenerated from the default branch still cannot see it, so say so.
-          BRANCHES=$(git branch -r --contains "$COMMIT" --format='%(refname:short)' | tr '\n' ' ')
+          BRANCHES=$(git branch -r --contains "$COMMIT" --format='%(refname:short)')
+          BRANCHES=${BRANCHES//$'\n'/ }
           if [ -n "$BRANCHES" ]; then
             echo "::warning::$TAG is not an ancestor of $DEFAULT_BRANCH; it is contained in: $BRANCHES. A CHANGELOG regenerated from $DEFAULT_BRANCH will omit this release."
             exit 0
@@ -106,7 +107,10 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          LATEST=$(git tag -l 'v*' \
+          # On its own line, so that a failing `git tag` stops here instead of looking like a
+          # first release. Not pipefail, under which a `grep` that finds nothing would fail too.
+          TAGS=$(git tag -l 'v*')
+          LATEST=$(printf '%s\n' "$TAGS" \
             | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
             | grep -vxF "$TAG" \
             | sort -V | tail -1)
@@ -153,6 +157,8 @@ jobs:
           config: cliff.toml
           args: --latest --strip all
 
+      # It also updates a draft that is already there, which `gh release create` does not.
+      # arbitre ignore=superfluous-actions
       - name: Publish GitHub release
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:

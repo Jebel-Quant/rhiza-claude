@@ -39,11 +39,6 @@ repos:
       - id: check-dependabot
         args: ["--verbose"]
 
-  - repo: https://github.com/rhysd/actionlint
-    rev: v1.7.12
-    hooks:
-      - id: actionlint
-
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.8
     hooks:
@@ -75,6 +70,14 @@ repos:
         language: system
         pass_filenames: false
         files: '^\.github/(workflows|actions)/.*\.ya?ml$'
+      # arbitre began as a fork of actionlint and has its checks, and adds those for security.
+      # It publishes no hook of its own; requirements-dev.in has the version.
+      - id: arbitre
+        name: arbitre (workflows and dependabot.yml)
+        entry: uvx arbitre
+        language: system
+        pass_filenames: false
+        files: '^\.github/(workflows/.*\.ya?ml|dependabot\.yml|arbitre\.yaml)$'
       - id: mypy
         name: mypy (strict type check of scripts/)
         entry: uvx mypy

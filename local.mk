@@ -64,7 +64,7 @@ install:  ## Install the rhiza plugin via the Claude Code CLI
 # stdlib-only by gate, so the shipped plugin declares no dependencies and `pip-audit`
 # would have an empty left-hand side. The real surface is the Python that shells out to
 # rhiza-count: workflows
-# git (bandit) and the eight workflows holding write permissions (zizmor).
+# git (bandit) and the nine workflows holding write permissions (zizmor).
 #
 # zizmor fails the build at medium and above, not on everything it prints. The one it
 # reports here is advisory and deliberate: `ncipollo/release-action` is a pinned

@@ -61,6 +61,7 @@ jobs:
         with:
           name: scorecard-results
           path: results.sarif
+          if-no-files-found: error
           retention-days: 5
 
       - name: Upload results to code scanning

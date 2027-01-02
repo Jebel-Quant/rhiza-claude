@@ -24,11 +24,12 @@
 # compiled file rather than recompiling — so on a Dependabot PR, run `make constraints`
 # and commit whatever it changes.
 #
-# The 7 `rev:`-pinned hooks in .pre-commit-config.yaml are already pinned by prek and are
+# The 6 `rev:`-pinned hooks in .pre-commit-config.yaml are already pinned by prek and are
 # not repeated here; Dependabot bumps those too, and `uvx prek update` does it by hand.
 
-# Hook runner and the two hooks that shell out to uvx.
+# Hook runner and the three hooks that shell out to uvx.
 prek==0.6.2
+arbitre==3.3.0
 mypy==2.5.0
 interrogate==1.7.0
 

@@ -224,3 +224,6 @@ than quietly narrowing it.
   top-of-repo prose and the docs site with lychee, weekly. `mkdocs build --strict`
   already catches an internal target that is missing; this catches the external
   ones, which rot without a commit. It files a deduped issue on failure.
+- **Actions** (`.github/workflows/actions.yml`) asks GitHub weekly whether a pinned
+  action was archived, moved or found vulnerable. It files a deduped issue on failure.
+  The `arbitre` hook checks the workflows themselves, on every push.
