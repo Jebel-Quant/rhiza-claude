@@ -73,6 +73,11 @@ def test_git_stdout_is_empty_when_git_fails(repo):
         ("https://gitlab.com/grp/proj", "gitlab"),
         ("https://gitlab.corp.example/grp/proj", "gitlab"),  # self-hosted
         ("https://x@gitlab.com/grp/proj", "gitlab"),  # credentials in the URL
+        ("https://x:token@gitlab.com/grp/proj", "gitlab"),
+        ("ssh://git@github.com:22/acme/widget.git", "github"),
+        ("ssh://git@ssh.github.com:443/acme/widget.git", "github"),
+        ("ssh://git@gitlab.com:22/grp/proj.git", "gitlab"),
+        ("https://gitlab.corp.example:8443/grp/proj", "gitlab"),
     ],
 )
 def test_detects_the_platform_from_the_remote(repo, url, expected):
@@ -80,9 +85,19 @@ def test_detects_the_platform_from_the_remote(repo, url, expected):
     assert _rhiza_forge.detect_platform(repo) == expected
 
 
-def test_a_lookalike_host_is_not_taken_for_the_real_one(repo):
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com.evil.example/acme/widget",
+        "https://github.com.evil.example:443/acme/widget",
+        "ssh://git@github.com.evil.example:22/acme/widget",
+        "https://evil.example/x@github.com/acme/widget",
+        "https://github.com:x@evil.example/acme/widget",
+    ],
+)
+def test_a_lookalike_host_is_not_taken_for_the_real_one(repo, url):
     """Acting against the wrong host is worse than refusing to."""
-    _remote(repo, "https://github.com.evil.example/acme/widget")
+    _remote(repo, url)
     with pytest.raises(_rhiza_forge.PlatformError, match="unsupported host"):
         _rhiza_forge.detect_platform(repo)
 

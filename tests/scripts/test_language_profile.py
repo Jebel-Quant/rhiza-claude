@@ -134,6 +134,13 @@ def test_declared_language_returns_none_when_the_key_is_absent(tmp_path):
     assert lp.declared_language(tmp_path) is None
 
 
+@pytest.mark.parametrize("value", ["rust  # a crate", '"rust" # a crate', "'rust'\t# a crate"])
+def test_declared_language_ignores_a_trailing_comment(tmp_path, value):
+    (tmp_path / ".rhiza").mkdir()
+    (tmp_path / ".rhiza" / "template.yml").write_text(f"language: {value}\n", encoding="utf-8")
+    assert lp.declared_language(tmp_path) == "rust"
+
+
 def test_declared_language_strips_quotes(tmp_path):
     (tmp_path / ".rhiza").mkdir()
     (tmp_path / ".rhiza" / "template.yml").write_text('language: "rust"\n', encoding="utf-8")
