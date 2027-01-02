@@ -50,6 +50,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -156,7 +157,7 @@ def declared_language(target: Path) -> str | None:
     for line in pointer.read_text(encoding="utf-8", errors="ignore").splitlines():
         key, sep, value = line.partition(":")
         if sep and key.strip() == "language":
-            return value.strip().strip("\"'") or None
+            return re.sub(r"\s#.*", "", value).strip().strip("\"'") or None
     return None
 
 

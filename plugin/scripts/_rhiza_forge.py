@@ -25,9 +25,10 @@ from pathlib import Path
 _KNOWN_HOSTS = {"github.com": "github", "gitlab.com": "gitlab"}
 
 # `git@host:owner/repo` and `scheme://[user@]host/owner/repo`, the two spellings a
-# remote is written in.
+# remote is written in. The port is not part of the host, and the user part stops at the
+# first slash: an `@` in the path must not make what follows it the host.
 _SSH_REMOTE = re.compile(r"git@([^:]+):")
-_URL_REMOTE = re.compile(r"[a-zA-Z]+://(?:[^@]+@)?([^/]+)/")
+_URL_REMOTE = re.compile(r"[a-zA-Z]+://(?:[^@/]+@)?([^/:]+)(?::\d+)?/")
 
 
 class PlatformError(Exception):
