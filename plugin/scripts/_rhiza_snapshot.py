@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _rhiza_git as git  # noqa: E402
 from _rhiza_bundles import Bundles, resolve_bundle_names  # noqa: E402
-from _rhiza_common import log  # noqa: E402
+from _rhiza_common import SyncError, log  # noqa: E402
 from _rhiza_template import Template, is_excluded  # noqa: E402
 from _rhiza_yaml import load_yaml  # noqa: E402
 
@@ -53,19 +53,27 @@ def clone_template(
     return upstream_dir, upstream_sha, include_paths, path_map
 
 
+def _leaves_clone(path: Path, clone_dir: Path) -> bool:
+    """Does *path* lead outside *clone_dir* once its symlinks are followed?"""
+    return not path.resolve().is_relative_to(clone_dir.resolve())
+
+
 def _expand_paths(base_dir: Path, paths: list[str]) -> list[Path]:
-    """Expand file/directory *paths* under *base_dir* into a flat list of files."""
+    """Expand file/directory *paths* under *base_dir* into a flat list of files.
+
+    A directory symlink leading outside *base_dir* is listed itself instead of being
+    walked, so that :func:`prepare_snapshot` can refuse it without reading what it holds.
+    """
     all_files: list[Path] = []
     for rel in paths:
         full = base_dir / rel
-        if full.is_file():
+        if full.is_file() or (full.is_dir() and _leaves_clone(full, base_dir)):
             all_files.append(full)
         elif full.is_dir():
-            all_files.extend(
-                Path(dirpath) / fname
-                for dirpath, _, filenames in os.walk(full, followlinks=True)
-                for fname in filenames
-            )
+            for dirpath, dirnames, filenames in os.walk(full, followlinks=True):
+                outside = [d for d in dirnames if _leaves_clone(Path(dirpath, d), base_dir)]
+                dirnames[:] = [d for d in dirnames if d not in outside]
+                all_files.extend(Path(dirpath, name) for name in (*outside, *filenames))
     return all_files
 
 
@@ -95,6 +103,12 @@ def prepare_snapshot(
     bundle-sourced file was never matched. `bundles/python-core/.pre-commit-config.yaml`
     is not `.pre-commit-config.yaml`, so the file was copied, listed in the lock, and
     staged into the PR by `stage_synced.py` — all against an explicit exclusion.
+
+    The template is untrusted, and copying follows symlinks, so one leading outside the
+    clone would put a file from this machine into the repo.
+
+    Raises:
+        SyncError: If a file that is not excluded leads outside *clone_dir*.
     """
     template_files: list[Path] = []
     for f in _expand_paths(clone_dir, include_paths):
@@ -102,6 +116,12 @@ def prepare_snapshot(
         rel_dest = _remap_path(rel_source, path_map)
         if is_excluded(rel_dest, excludes):
             continue
+        if _leaves_clone(f, clone_dir):
+            raise SyncError(
+                f"template path {rel_source!r} is a symlink, or under one, that leads outside "
+                f"the template. Nothing was written. Fix the template, or add {rel_dest!r} to "
+                "exclude: in .rhiza/template.yml."
+            )
         dst = snapshot_dir / rel_dest
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dst)
