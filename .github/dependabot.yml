@@ -1,3 +1,5 @@
+# Each ecosystem waits 7 days before it proposes a release, because a compromised one is usually
+# taken down within days. Security updates do not wait.
 version: 2
 updates:
   # Keep the pinned GitHub Actions in .github/workflows/ up to date.
@@ -5,6 +7,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ["*"]
@@ -18,6 +22,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       hooks:
         patterns: ["*"]
@@ -35,6 +41,8 @@ updates:
     directory: /tools/claude-cli
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       claude-cli:
         patterns: ["*"]
@@ -52,6 +60,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       dev-toolchain:
         patterns: ["*"]

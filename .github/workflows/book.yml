@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: book-${{ github.ref }}
-  cancel-in-progress: true
+  # Not where the book is published: cancelling could leave the site half deployed.
+  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
 
 jobs:
   # Build on every push/PR so each commit proves the book still builds. The

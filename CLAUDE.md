@@ -60,7 +60,7 @@ live in the target and in `.pre-commit-config.yaml`, so a direct `uvx ruff`/`uvx
 interrogate` invocation measures something else. CI runs these same targets.
 
 To run one hook instead of all of them: `uvx prek run <hook-id> --all-files`
-(`mypy`, `interrogate`, `complexity`, `doc-examples`, `test-layout`, `command-contracts`,
+(`arbitre`, `mypy`, `interrogate`, `complexity`, `doc-examples`, `test-layout`, `command-contracts`,
 `prompt-wiring`, `prose-counts`, `manifest-version-parity`, `workflow-pins`).
 
 **The hook runner here is [`prek`](https://prek.j178.dev/), not `pre-commit`.** The

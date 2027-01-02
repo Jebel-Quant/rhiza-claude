@@ -1,0 +1,77 @@
+name: Actions
+
+# Are the actions these workflows pin still sound?
+#
+# The `arbitre` hook checks the workflows without the network. This asks GitHub about each pinned
+# action: was it archived, was its tag moved, was it found vulnerable? The answer can change with
+# no commit here, so it is weekly and not on a pull request. A failure files an issue, as in
+# links.yml, because nobody reads a red square in the Actions tab.
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'  # Mondays, 08:00 UTC — an hour after the links job
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: actions
+  cancel-in-progress: false
+
+jobs:
+  arbitre:
+    name: check pinned actions
+    # CI budget: ≤10 min. One small download and a few dozen API calls.
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write  # to raise the finding where it will be seen
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pinned for the reason ci.yml's lint job spells out; Dependabot does not bump it.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.1'
+
+      # Warnings fail the job, and so does a question GitHub did not answer.
+      - name: Ask GitHub about the actions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UV_CONSTRAINT: ${{ github.workspace }}/requirements-dev.txt
+        run: uvx arbitre --online=strict --strict-exit
+
+      - name: Raise a finding if an action is no longer sound
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="A pinned GitHub action needs attention"
+          # Dedupe on the exact title so a weekly failure does not file a weekly issue.
+          existing=$(gh issue list --state open --search "$title in:title" \
+            --json number --jq '.[0].number // empty')
+          body=$(printf '%s\n' \
+            "The weekly check of the pinned actions failed." \
+            "" \
+            "Run: ${RUN_URL}" \
+            "" \
+            "The log names each action and what is wrong with it. If GitHub did not answer," \
+            "the log says so, and a rerun is enough.")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+            echo "::notice::commented on existing issue #${existing}"
+          else
+            gh issue create --title "$title" --label bug --body "$body"
+          fi
