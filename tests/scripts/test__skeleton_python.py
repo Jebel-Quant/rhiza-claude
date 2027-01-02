@@ -7,6 +7,8 @@ idempotent, additive, and must never write a `classifiers` key.
 
 from __future__ import annotations
 
+import tomllib
+
 import _skeleton_python as py
 import pytest
 
@@ -108,6 +110,13 @@ def test_set_authors_leaves_a_real_author_alone():
     assert not changed
     assert out == UV_PYPROJECT
     assert "Ada" not in out
+
+
+@pytest.mark.parametrize("name", ['Jane "JJ" Doe', "back\\slash", "José \N{ROCKET}"])
+def test_set_authors_escapes_what_git_reports(name):
+    email = 'odd"\\@example.com'
+    out, _ = py.set_authors(_WITHOUT_AUTHORS, name=name, email=email)
+    assert tomllib.loads(out)["project"]["authors"] == [{"name": name, "email": email}]
 
 
 def test_set_authors_omits_an_absent_email():
