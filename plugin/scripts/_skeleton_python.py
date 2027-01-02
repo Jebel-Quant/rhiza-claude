@@ -110,7 +110,10 @@ def set_authors(text: str, *, name: str, email: str | None) -> tuple[str, bool]:
     `.rhiza/tests/test_pyproject.py` assertions depend on this — the key existing, and
     its first entry having a non-empty ``name``.
     """
-    entry = f'{{ name = "{name}"' + (f', email = "{email}"' if email else "") + " }"
+    # `ensure_ascii=False`: TOML has no surrogate pairs, which is how JSON escapes an emoji.
+    fields = {"name": name, **({"email": email} if email else {})}
+    pairs = (f"{key} = {json.dumps(value, ensure_ascii=False)}" for key, value in fields.items())
+    entry = f"{{ {', '.join(pairs)} }}"
     return set_key(
         text,
         "project",
